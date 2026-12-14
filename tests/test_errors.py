@@ -15,6 +15,11 @@ from pyrewire._core.errors import (
     ExecError,
     InvalidIRError,
     ParseError,
+    SourceQueryBusyError,
+    SourceQueryError,
+    SourceQueryUnknownRelationError,
+    SourceQueryUnsupportedError,
+    SourceQueryWorkLimitError,
     WirelogError,
     WirelogInternError,
     WirelogIOError,
@@ -23,8 +28,9 @@ from pyrewire._core.errors import (
     WirelogVersionError,
     check,
     error_string,
+    raise_for_source_status,
 )
-from pyrewire._ffi._enums import ErrorCode
+from pyrewire._ffi._enums import ErrorCode, SourceQueryStatus
 
 
 def test_check_ok_is_noop():
@@ -137,3 +143,82 @@ def test_exception_class_has_nontrivial_docstring(cls: type) -> None:
         f"{cls.__name__} docstring is too short "
         f"({len(doc.strip())} < {_MIN_DOC_LEN} chars): {doc!r}"
     )
+
+
+# --- source query statuses (#205) ----------------------------------------
+
+
+def test_source_status_ok_does_not_raise():
+    raise_for_source_status(int(SourceQueryStatus.OK), relation="r", visited=3, max_rows=10)
+
+
+@pytest.mark.parametrize(
+    "status,cls",
+    [
+        (SourceQueryStatus.UNKNOWN_RELATION, SourceQueryUnknownRelationError),
+        (SourceQueryStatus.UNSUPPORTED, SourceQueryUnsupportedError),
+        (SourceQueryStatus.BUSY, SourceQueryBusyError),
+        (SourceQueryStatus.WORK_LIMIT, SourceQueryWorkLimitError),
+        (SourceQueryStatus.INVALID_ARGUMENT, SourceQueryError),
+        (SourceQueryStatus.OVERFLOW, SourceQueryError),
+        (SourceQueryStatus.MEMORY, SourceQueryError),
+        (SourceQueryStatus.INITIALIZATION_FAILED, SourceQueryError),
+        (SourceQueryStatus.INTERNAL_ERROR, SourceQueryError),
+    ],
+)
+def test_source_status_maps_to_class(status, cls):
+    with pytest.raises(SourceQueryError) as info:
+        raise_for_source_status(int(status), relation="edge", visited=2, max_rows=2)
+    exc = info.value
+    assert type(exc) is cls
+    assert isinstance(exc, WirelogError)
+    assert exc.status == status
+    assert isinstance(exc.status, SourceQueryStatus)
+    assert exc.relation == "edge"
+    assert exc.visited == 2
+    assert exc.max_rows == 2
+    # The status namespace overlaps wirelog_error_t numerically; the
+    # message must come from the status, never from error_string().
+    assert status.name in str(exc)
+    assert "edge" in str(exc)
+    assert exc.code == int(ErrorCode.UNKNOWN)
+
+
+def test_source_status_busy_is_not_memory_text():
+    with pytest.raises(SourceQueryBusyError) as info:
+        raise_for_source_status(int(SourceQueryStatus.BUSY), relation="r", visited=0, max_rows=1)
+    assert error_string(int(ErrorCode.MEMORY)) not in str(info.value)
+
+
+def test_source_status_work_limit_reports_visited_and_bound():
+    with pytest.raises(SourceQueryWorkLimitError) as info:
+        raise_for_source_status(
+            int(SourceQueryStatus.WORK_LIMIT), relation="r", visited=5, max_rows=5
+        )
+    assert "max_rows=5" in str(info.value)
+    assert info.value.visited == 5
+
+
+def test_source_status_unknown_value_keeps_raw_int():
+    with pytest.raises(SourceQueryError) as info:
+        raise_for_source_status(42, relation="r", visited=0, max_rows=None)
+    exc = info.value
+    assert type(exc) is SourceQueryError
+    assert exc.status == 42
+    assert not isinstance(exc.status, SourceQueryStatus)
+    assert exc.max_rows is None
+
+
+def test_source_query_errors_exported_from_package():
+    import pyrewire
+
+    for name in (
+        "SourceQueryError",
+        "SourceQueryBusyError",
+        "SourceQueryUnknownRelationError",
+        "SourceQueryUnsupportedError",
+        "SourceQueryWorkLimitError",
+        "SourceQueryStatus",
+    ):
+        assert name in pyrewire.__all__
+        assert getattr(pyrewire, name) is not None
