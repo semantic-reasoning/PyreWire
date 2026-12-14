@@ -13,6 +13,7 @@ The v1 stable public API includes these exported names:
 
 - `EasySession`
 - `Session`
+- `SourceVisitResult`
 
 ### Batch and result
 
