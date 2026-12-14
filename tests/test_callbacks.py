@@ -13,6 +13,7 @@ from pyrewire._core.callbacks import (
     _REGISTRY,
     CallbackHandle,
     _delta_trampoline,
+    _source_row_trampoline,
     _tuple_trampoline,
 )
 
@@ -146,3 +147,100 @@ def test_trampoline_call_with_null_user_data_is_safe_noop():
     misuse of the FFI should not segfault."""
     row = (ctypes.c_int64 * 1)(0)
     _delta_trampoline(b"r", row, 1, 1, None)  # must not raise
+
+
+# --- source row trampoline (#205) -----------------------------------------
+
+
+def _lanes(*values: int):
+    return (ctypes.c_int64 * max(len(values), 1))(*values)
+
+
+def test_source_row_kind_uses_source_row_trampoline():
+    cb = CallbackHandle("source_row", lambda lanes: True)
+    try:
+        assert cb.fn is _source_row_trampoline
+    finally:
+        cb.close()
+
+
+def test_source_row_trampoline_passes_lanes_and_return_value():
+    seen: list[tuple[int, ...]] = []
+    answers = iter([True, False])
+
+    def user(lanes: tuple[int, ...]) -> bool:
+        seen.append(lanes)
+        return next(answers)
+
+    cb = CallbackHandle("source_row", user)
+    try:
+        assert _source_row_trampoline(_lanes(1, -2), 2, cb.user_data) is True
+        assert _source_row_trampoline(_lanes(3, 4), 2, cb.user_data) is False
+        assert seen == [(1, -2), (3, 4)]
+        assert cb.drain() == []
+    finally:
+        cb.close()
+
+
+def test_source_row_trampoline_coerces_result_to_bool():
+    results = iter([None, 1, 0])
+    cb = CallbackHandle("source_row", lambda lanes: next(results))
+    try:
+        # The trampoline itself only does bool(); the session layer owns
+        # the "only `False` stops" rule.
+        assert _source_row_trampoline(_lanes(1), 1, cb.user_data) is False
+        assert _source_row_trampoline(_lanes(1), 1, cb.user_data) is True
+        assert _source_row_trampoline(_lanes(1), 1, cb.user_data) is False
+    finally:
+        cb.close()
+
+
+def test_source_row_trampoline_stashes_error_and_stops():
+    calls: list[tuple[int, ...]] = []
+
+    def user(lanes: tuple[int, ...]) -> bool:
+        calls.append(lanes)
+        raise ValueError("boom")
+
+    cb = CallbackHandle("source_row", user)
+    try:
+        assert _source_row_trampoline(_lanes(7), 1, cb.user_data) is False
+        # After an error the user function is not called again.
+        assert _source_row_trampoline(_lanes(8), 1, cb.user_data) is False
+        assert calls == [(7,)]
+        with pytest.raises(ValueError, match="boom"):
+            cb.drain()
+        assert cb.drain() == []
+    finally:
+        cb.close()
+
+
+def test_source_row_trampoline_captures_base_exception():
+    class Halt(BaseException):
+        pass
+
+    def user(lanes: tuple[int, ...]) -> bool:
+        raise Halt()
+
+    cb = CallbackHandle("source_row", user)
+    try:
+        assert _source_row_trampoline(_lanes(1), 1, cb.user_data) is False
+        with pytest.raises(Halt):
+            cb.drain()
+    finally:
+        cb.close()
+
+
+def test_source_row_trampoline_unknown_token_stops():
+    cb = CallbackHandle("source_row", lambda lanes: True)
+    cb.close()
+    assert _source_row_trampoline(_lanes(1), 1, cb.user_data) is False
+    assert _source_row_trampoline(_lanes(1), 1, None) is False
+
+
+def test_source_row_trampoline_without_user_fn_stops():
+    cb = CallbackHandle("source_row")
+    try:
+        assert _source_row_trampoline(_lanes(1), 1, cb.user_data) is False
+    finally:
+        cb.close()

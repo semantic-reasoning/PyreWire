@@ -17,9 +17,16 @@ hard requirements that this module enforces:
    the registry slot. `CallbackHandle.drain()` then re-raises after
    wirelog has returned control to Python.
 
-The three trampolines (`_delta_trampoline`, `_tuple_trampoline`,
-`_typed_delta_trampoline`) are module-level singletons. Per-session instances would multiply ctypes
-overhead and complicate lifetime management.
+The four trampolines (`_delta_trampoline`, `_tuple_trampoline`,
+`_typed_delta_trampoline`, `_source_row_trampoline`) are module-level
+singletons. Per-session instances would multiply ctypes overhead and
+complicate lifetime management.
+
+`_source_row_trampoline` differs from the other three: it does not
+buffer events. wirelog's source visit calls it synchronously on the
+caller's thread and needs a `bool` answer per row, so it calls the
+slot's `user_fn` directly. On an exception it stores the error, returns
+`False` to stop the visit, and refuses to call `user_fn` again.
 """
 
 from __future__ import annotations
@@ -31,7 +38,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from .._ffi._types import OnDeltaFn, OnTupleFn, OnTypedTupleFn
+from .._ffi._types import OnDeltaFn, OnTupleFn, OnTypedTupleFn, SourceRowFn
 from .lanes import decode_typed_row
 
 # Event payloads buffered by the trampolines. The first element is the
@@ -145,6 +152,36 @@ def _typed_delta_trampoline(
             state.last_error = exc
 
 
+@SourceRowFn  # type: ignore[untyped-decorator]
+def _source_row_trampoline(
+    lanes: ctypes._Pointer[ctypes.c_int64],
+    ncols: int,
+    user_data: Any,
+) -> bool:
+    """Row callback of wirelog's source visit calls (#205).
+
+    Copies the borrowed lanes into a tuple and returns
+    `bool(user_fn(lanes))`. Any exception, `BaseException` included, is
+    stored for `CallbackHandle.drain()` and stops the visit; nothing
+    propagates into C. An unknown token, a slot without `user_fn`, or a
+    slot that already failed also stops the visit.
+    """
+    state: _TrampolineState | None = None
+    try:
+        raw = ctypes.cast(user_data, ctypes.c_void_p).value
+        token = int(raw) if raw else 0
+        state = _REGISTRY.get(token)
+        if state is None or state.user_fn is None or state.last_error is not None:
+            return False
+        n = int(ncols)
+        values: tuple[int, ...] = tuple(int(lanes[i]) for i in range(n))
+        return bool(state.user_fn(values))
+    except BaseException as exc:  # never propagate to C
+        if state is not None:
+            state.last_error = exc
+        return False
+
+
 # --- public API ------------------------------------------------------------
 
 
@@ -156,7 +193,7 @@ class CallbackHandle:
     __slots__ = ("kind", "token", "_state", "__weakref__")
 
     def __init__(self, kind: str, user_fn: Callable[..., Any] | None = None) -> None:
-        if kind not in ("delta", "tuple", "typed_delta"):
+        if kind not in ("delta", "tuple", "typed_delta", "source_row"):
             raise ValueError(f"unknown callback kind: {kind!r}")
         self.kind: str = kind
         self.token: int = _next_token()
@@ -175,6 +212,8 @@ class CallbackHandle:
             return _delta_trampoline
         if self.kind == "typed_delta":
             return _typed_delta_trampoline
+        if self.kind == "source_row":
+            return _source_row_trampoline
         return _tuple_trampoline
 
     def drain(self) -> list[Event]:
