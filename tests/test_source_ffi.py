@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: Apache-2.0 OR GPL-3.0-or-later
+"""Tests for `pyrewire._ffi._source`, the raw source-visit bindings (#205)."""
+
+from __future__ import annotations
+
+import ctypes
+
+import pytest
+
+import pyrewire._ffi._advanced  # noqa: F401  -- register session entry points
+import pyrewire._ffi._easy  # noqa: F401  -- register easy entry points
+from pyrewire import wirelog_version
+from pyrewire._ffi import LIB
+from pyrewire._ffi import _source as source_ffi
+from pyrewire._ffi._enums import SourceQueryStatus
+from pyrewire._ffi._types import EasySessionHandle, SourceRowFn
+
+needs_visit = pytest.mark.skipif(
+    not source_ffi.has_source_visit_api(),
+    reason="loaded libwirelog does not export the source visit entry points",
+)
+
+
+def _version_tuple() -> tuple[int, ...] | None:
+    parts = wirelog_version().split(".")[:3]
+    try:
+        return tuple(int(p) for p in parts)
+    except ValueError:
+        return None
+
+
+def test_status_enum_matches_header_values():
+    assert [(m.name, int(m)) for m in SourceQueryStatus] == [
+        ("OK", 0),
+        ("INVALID_ARGUMENT", 1),
+        ("UNKNOWN_RELATION", 2),
+        ("UNSUPPORTED", 3),
+        ("BUSY", 4),
+        ("WORK_LIMIT", 5),
+        ("OVERFLOW", 6),
+        ("MEMORY", 7),
+        ("INITIALIZATION_FAILED", 8),
+        ("INTERNAL_ERROR", 9),
+    ]
+
+
+def test_source_row_fn_signature():
+    assert SourceRowFn._restype_ is ctypes.c_bool
+    assert list(SourceRowFn._argtypes_) == [
+        ctypes.POINTER(ctypes.c_int64),
+        ctypes.c_uint32,
+        ctypes.c_void_p,
+    ]
+
+
+def test_entry_points_named():
+    assert source_ffi.SOURCE_VISIT_ENTRY_POINTS == (
+        "wirelog_session_source_visit",
+        "wirelog_easy_source_visit",
+    )
+
+
+def test_runtime_at_least_073_exports_visit():
+    ver = _version_tuple()
+    if ver is None or ver < (0, 73, 0):
+        pytest.skip(f"runtime wirelog {wirelog_version()} predates 0.73.0")
+    assert source_ffi.has_source_visit_api()
+
+
+def test_missing_symbol_reports_no_api(monkeypatch):
+    monkeypatch.setattr(
+        source_ffi,
+        "SOURCE_VISIT_ENTRY_POINTS",
+        ("wirelog_session_source_visit", "wirelog_no_such_symbol_205"),
+    )
+    assert not source_ffi.has_source_visit_api()
+    # Registration is a guarded no-op rather than an AttributeError.
+    source_ffi._register()
+
+
+@needs_visit
+@pytest.mark.parametrize("name", source_ffi.SOURCE_VISIT_ENTRY_POINTS)
+def test_signatures_attached(name):
+    fn = getattr(LIB, name)
+    assert fn.restype is ctypes.c_int
+    assert fn.argtypes is not None
+    assert fn.argtypes[1:] == [
+        ctypes.c_char_p,
+        ctypes.c_uint32,
+        ctypes.c_uint64,
+        SourceRowFn,
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_uint64),
+        ctypes.POINTER(ctypes.c_bool),
+    ]
+
+
+# --- raw calls against the real library -----------------------------------
+
+_SRC = b".decl e(a: int64, b: int64)\n.decl f(x: float)\n.decl g(a: int64)\ng(1).\n"
+
+
+@pytest.fixture
+def easy():
+    h = EasySessionHandle()
+    assert LIB.wirelog_easy_open(_SRC, ctypes.byref(h)) == 0
+    yield h
+    LIB.wirelog_easy_close(h)
+
+
+def _insert(h, a, b):
+    arr = (ctypes.c_int64 * 2)(a, b)
+    assert LIB.wirelog_easy_insert(h, b"e", arr, 2) == 0
+
+
+def _visit(h, relation, ncols, max_rows, fn):
+    visited = ctypes.c_uint64(99)
+    complete = ctypes.c_bool(True)
+    rc = LIB.wirelog_easy_source_visit(
+        h, relation, ncols, max_rows, fn, None, ctypes.byref(visited), ctypes.byref(complete)
+    )
+    return rc, visited.value, complete.value
+
+
+@needs_visit
+def test_raw_visit_ok_stop_and_work_limit(easy):
+    for i in range(3):
+        _insert(easy, i, i + 10)
+    rows: list[tuple[int, int]] = []
+
+    @SourceRowFn
+    def collect(lanes, ncols, _ud):
+        rows.append(tuple(lanes[i] for i in range(ncols)))
+        return True
+
+    assert _visit(easy, b"e", 2, 100, collect) == (SourceQueryStatus.OK, 3, True)
+    assert sorted(rows) == [(0, 10), (1, 11), (2, 12)]
+
+    @SourceRowFn
+    def stop(_lanes, _ncols, _ud):
+        return False
+
+    assert _visit(easy, b"e", 2, 100, stop) == (SourceQueryStatus.OK, 1, False)
+    assert _visit(easy, b"e", 2, 2, collect) == (SourceQueryStatus.WORK_LIMIT, 2, False)
+
+
+@needs_visit
+def test_raw_visit_failure_statuses(easy):
+    _insert(easy, 1, 2)
+
+    @SourceRowFn
+    def ok(_lanes, _ncols, _ud):
+        return True
+
+    assert _visit(easy, b"nope", 1, 10, ok)[0] == SourceQueryStatus.UNKNOWN_RELATION
+    assert _visit(easy, b"e", 3, 10, ok)[0] == SourceQueryStatus.INVALID_ARGUMENT
+    assert _visit(easy, b"f", 1, 10, ok)[0] == SourceQueryStatus.UNSUPPORTED
+    assert _visit(easy, b"g", 1, 10, ok)[0] == SourceQueryStatus.UNSUPPORTED
+
+
+@needs_visit
+def test_raw_nested_visit_is_busy(easy):
+    _insert(easy, 1, 2)
+    inner: list[tuple[int, int, bool]] = []
+
+    @SourceRowFn
+    def ok(_lanes, _ncols, _ud):
+        return True
+
+    @SourceRowFn
+    def outer(_lanes, _ncols, _ud):
+        inner.append(_visit(easy, b"e", 2, 10, ok))
+        return True
+
+    assert _visit(easy, b"e", 2, 10, outer) == (SourceQueryStatus.OK, 1, True)
+    assert inner == [(SourceQueryStatus.BUSY, 0, False)]
