@@ -83,10 +83,19 @@ def test_changelog_keep_a_changelog_intro_present():
     assert "Keep a Changelog" in text
 
 
+def test_unreleased_section_documents_wirelog_pin():
+    changelog = (_repo_root() / "CHANGELOG.md").read_text(encoding="utf-8")
+    section = _section(changelog, "Unreleased")
+
+    assert "wirelog" in section
+    assert "v0.73.0" in section
+    assert "ab4ca8f5c7110acd897b60bc9da16ea6faf911d3" in section
+    assert "minimum compatible runtime wirelog version remains `0.52.0`" in section
+
+
 def test_114_release_notes_include_engine_refresh():
     changelog = (_repo_root() / "CHANGELOG.md").read_text(encoding="utf-8")
     section = _section(changelog, "1.1.4")
-    assert _section(changelog, "Unreleased") == "## [Unreleased]"
     assert "## [1.1.4] - 2026-11-25" in section
 
     assert "wirelog" in section
