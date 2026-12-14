@@ -33,7 +33,8 @@ from pyrewire._ffi import LIB
 from pyrewire._ffi._enums import ColumnType
 from pyrewire._ffi._source import has_source_visit_api
 from pyrewire.compound import CompoundArg
-from pyrewire.session import EasySession, SourceVisitResult, _Mode
+from pyrewire.program import Program
+from pyrewire.session import EasySession, Session, SourceVisitResult, _Mode
 
 pytestmark = pytest.mark.skipif(
     not has_source_visit_api(),
@@ -490,3 +491,168 @@ def test_source_visit_result_is_exported_and_frozen():
     result = SourceVisitResult(visited=1, complete=True)
     with pytest.raises(dataclasses.FrozenInstanceError):
         result.visited = 2  # type: ignore[misc]
+
+
+# --- advanced Session ----------------------------------------------------------------
+
+ADV_SRC = """\
+.decl n(a: symbol)
+n("alice").
+n("bob").
+.decl e(a: symbol, b: int64)
+.decl num(a: int64, b: int64)
+.decl out(a: int64, b: int64)
+out(X, Y) :- num(X, Y).
+"""
+
+
+@pytest.fixture
+def adv():
+    prog = Program.from_string(ADV_SRC)
+    s = Session(prog)
+    yield s
+    s.close()
+    prog.close()
+
+
+def _ids(session):
+    return [row[0] for row in session.program.facts_raw("n")]
+
+
+def test_session_int_rows(adv):
+    adv.insert("num", [[1, 2], [3, 4], [1, 2]])
+    assert Counter(adv.source_rows("num", max_rows=BIG)) == Counter({(1, 2): 2, (3, 4): 1})
+
+
+def test_session_host_rows_only(adv):
+    adv.insert("num", [[1, 2]])
+    adv.insert("out", [[9, 9]])
+    derived = {row for rel, row, diff in adv.step() if rel == "out" and diff > 0}
+    assert (1, 2) in derived
+    assert adv.source_rows("out", max_rows=BIG) == [(9, 9)]
+
+
+def test_session_symbols_decode_when_seeded(adv):
+    alice, bob = _ids(adv)
+    adv.insert("e", [[alice, 1], [bob, 2]])
+    # Unseeded: raw ids come back.
+    assert Counter(adv.source_rows("e", max_rows=BIG)) == Counter({(alice, 1): 1, (bob, 2): 1})
+    adv.seed_intern("alice", alice)
+    assert Counter(adv.source_rows("e", max_rows=BIG)) == Counter({("alice", 1): 1, (bob, 2): 1})
+
+
+def test_session_inline_relation_is_unsupported(adv):
+    with pytest.raises(SourceQueryUnsupportedError):
+        adv.source_rows("n", max_rows=BIG)
+
+
+def test_session_float_relation_is_unsupported():
+    with Program.from_string(".decl fl(x: float)\n") as prog, Session(prog) as s:
+        with pytest.raises(SourceQueryUnsupportedError):
+            s.source_rows("fl", max_rows=BIG)
+
+
+def test_session_unknown_relation(adv):
+    with pytest.raises(SourceQueryUnknownRelationError):
+        adv.source_rows("nope", max_rows=BIG)
+
+
+def test_session_work_limit_and_stop(adv):
+    adv.insert("num", [[i, i] for i in range(4)])
+    with pytest.raises(SourceQueryWorkLimitError) as info:
+        adv.source_rows("num", max_rows=3)
+    assert info.value.visited == 3
+    assert adv.source_visit("num", lambda r: False, max_rows=BIG) == SourceVisitResult(1, False)
+
+
+def test_session_visit_commits_no_new_mode():
+    with Program.from_string(ADV_SRC) as prog, Session(prog) as s:
+        assert s.source_rows("num", max_rows=BIG) == []
+        assert s._mode is _Mode.UNSET
+        s.snapshot()
+        assert s.source_rows("num", max_rows=BIG) == []
+        assert s._mode is _Mode.QUERY
+
+
+def test_session_closed_and_version(adv, monkeypatch):
+    monkeypatch.setattr(session_mod, "has_source_visit_api", lambda: False)
+    with pytest.raises(WirelogVersionError, match="0.73.0"):
+        adv.source_rows("num", max_rows=BIG)
+    monkeypatch.undo()
+    adv.close()
+    with pytest.raises(ExecError, match="closed"):
+        adv.source_rows("num", max_rows=BIG)
+
+
+def test_session_bad_inputs(adv):
+    with pytest.raises(ValueError, match="NUL"):
+        adv.source_rows("num\x00", max_rows=BIG)
+    with pytest.raises(TypeError):
+        adv.source_rows("num", max_rows=True)
+
+
+_ADV_GUARDED = {
+    "insert": lambda s: s.insert("num", [[5, 5]]),
+    "remove": lambda s: s.remove("num", [[1, 1]]),
+    "insert_typed": lambda s: s.insert_typed("num", [[5, 5]]),
+    "remove_typed": lambda s: s.remove_typed("num", [[1, 1]]),
+    "insert_batch": lambda s: s.insert_batch("num", [[5, 5]]),
+    "remove_batch": lambda s: s.remove_batch("num", [[1, 1]]),
+    "step": lambda s: s.step(),
+    "step_typed": lambda s: s.step_typed(),
+    "snapshot": lambda s: s.snapshot(),
+    "snapshot_typed": lambda s: s.snapshot_typed(),
+    "snapshot_arrays": lambda s: s.snapshot_arrays(),
+    "set_delta_callback": lambda s: s.set_delta_callback(lambda *a: None),
+    "set_typed_delta_callback": lambda s: s.set_typed_delta_callback(lambda *a: None),
+    "make_compound": lambda s: s.make_compound("f", [CompoundArg(ColumnType.INT64, 1)]),
+    "source_visit": lambda s: s.source_visit("num", lambda r: None, max_rows=BIG),
+    "source_rows": lambda s: s.source_rows("num", max_rows=BIG),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_ADV_GUARDED))
+def test_session_mutation_inside_callback_is_refused(name):
+    with Program.from_string(ADV_SRC) as prog:
+        s = Session(prog)
+        try:
+            # insert() commits INCREMENTAL; reset so the assert below
+            # proves the refused call committed nothing.
+            s.insert("num", [[1, 1]])
+            s._mode = _Mode.UNSET
+            exc = _refused_inside(s, "num", _ADV_GUARDED[name])
+            assert isinstance(exc, SourceQueryBusyError)
+            assert f"Session.{name}" in str(exc)
+            assert exc.relation == "num"
+            assert exc.visited == 0
+            assert exc.max_rows is None
+            assert s._mode is _Mode.UNSET
+            assert s._delta_cb is None
+            assert s.source_rows("num", max_rows=BIG) == [(1, 1)]
+            s.insert("num", [[2, 2]])
+            assert len(s.source_rows("num", max_rows=BIG)) == 2
+        finally:
+            s.close()
+
+
+def test_session_close_inside_callback_is_refused_in_child():
+    proc = _run_child("""
+        from pyrewire import Program, Session, SourceQueryBusyError
+        prog = Program.from_string(".decl num(a: int64)\\n")
+        s = Session(prog)
+        s.insert("num", [[1]])
+        out = []
+        def visit(row):
+            try:
+                s.close()
+            except SourceQueryBusyError as exc:
+                out.append(type(exc).__name__ + ":" + str(exc))
+        s.source_visit("num", visit, max_rows=10)
+        assert not s._closed
+        s.close()
+        prog.close()
+        print(out[0])
+        """)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.startswith("SourceQueryBusyError:")
+    assert "Session.close" in proc.stdout

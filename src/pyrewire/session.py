@@ -875,6 +875,9 @@ class Session(AbstractContextManager["Session"]):
         self._lock: threading.RLock | None = threading.RLock() if lock else None
         self._closed: bool = False
         self._mode: _Mode = _Mode.UNSET
+        # Thread running a source visit on this session, and its relation (#205).
+        self._source_visit_owner: int | None = None
+        self._source_visit_relation: str | None = None
         self._delta_cb: CallbackHandle | None = None
         self._intern = InternTable(self._reject_intern)
         self._compounds: list[Compound] = []
@@ -933,6 +936,7 @@ class Session(AbstractContextManager["Session"]):
 
     def insert(self, relation: str, rows: Sequence[Sequence[int]]) -> None:
         """Batched insert. Every value must already be an `int64`."""
+        _refuse_during_source_visit(self, "insert")
         self._require_mode(_Mode.INCREMENTAL)
         flat, nrows, ncols = self._flatten(rows)
         if not nrows:
@@ -949,6 +953,7 @@ class Session(AbstractContextManager["Session"]):
 
     def remove(self, relation: str, rows: Sequence[Sequence[int]]) -> None:
         """Batched retract (z-set multiplicity decrement by 1 per row)."""
+        _refuse_during_source_visit(self, "remove")
         self._require_mode(_Mode.INCREMENTAL)
         flat, nrows, ncols = self._flatten(rows)
         if not nrows:
@@ -1137,6 +1142,7 @@ class Session(AbstractContextManager["Session"]):
                 nor float-like, appeared in a row.
             OverflowError: a value is too large to convert to a float.
         """
+        _refuse_during_source_visit(self, "insert_typed")
         self._require_typed_row_api("insert_typed()")
         self._require_mode(_Mode.INCREMENTAL)
         self._typed_iud(relation, rows, LIB.wirelog_session_insert_typed)
@@ -1149,6 +1155,7 @@ class Session(AbstractContextManager["Session"]):
         canonicalization matters here: removing `-0.0` retracts a row
         inserted as `+0.0`.
         """
+        _refuse_during_source_visit(self, "remove_typed")
         self._require_typed_row_api("remove_typed()")
         self._require_mode(_Mode.INCREMENTAL)
         self._typed_iud(relation, rows, LIB.wirelog_session_remove_typed)
@@ -1165,6 +1172,7 @@ class Session(AbstractContextManager["Session"]):
 
         Commits the session to QUERY mode, exactly as `snapshot()` does.
         """
+        _refuse_during_source_visit(self, "snapshot_typed")
         self._require_typed_row_api("snapshot_typed()")
         self._require_mode(_Mode.QUERY)
         # Through `CallbackHandle`, not a bare closure: a decode that
@@ -1203,6 +1211,7 @@ class Session(AbstractContextManager["Session"]):
 
         Passing `None` clears the callback.
         """
+        _refuse_during_source_visit(self, "set_typed_delta_callback")
         self._require_typed_row_api("set_typed_delta_callback()")
         self._require_mode(_Mode.INCREMENTAL)
         if fn is None:
@@ -1229,6 +1238,7 @@ class Session(AbstractContextManager["Session"]):
         works - `step()` raises `ExecError`, because wirelog refuses to
         install the untyped delta callback there.
         """
+        _refuse_during_source_visit(self, "step_typed")
         self._require_typed_row_api("step_typed()")
         self._require_mode(_Mode.INCREMENTAL)
         if self._delta_cb is None or self._delta_cb.kind != "typed_delta":
@@ -1254,11 +1264,13 @@ class Session(AbstractContextManager["Session"]):
         already `int64` and C-contiguous, wirelog reads the buffer
         directly without copying.
         """
+        _refuse_during_source_visit(self, "insert_batch")
         self._require_mode(_Mode.INCREMENTAL)
         self._batch_iud(relation, rows, LIB.wirelog_session_insert)
 
     def remove_batch(self, relation: str, rows: Any) -> None:
         """Like `insert_batch` but emits z-set decrements."""
+        _refuse_during_source_visit(self, "remove_batch")
         self._require_mode(_Mode.INCREMENTAL)
         self._batch_iud(relation, rows, LIB.wirelog_session_remove)
 
@@ -1335,6 +1347,7 @@ class Session(AbstractContextManager["Session"]):
     def set_delta_callback(self, fn: Callable[[str, tuple[int, ...], int], None] | None) -> None:
         """Register or clear the delta callback. The session enters
         INCREMENTAL mode on the first call."""
+        _refuse_during_source_visit(self, "set_delta_callback")
         self._require_mode(_Mode.INCREMENTAL)
         if fn is None:
             if self._delta_cb is not None:
@@ -1358,6 +1371,7 @@ class Session(AbstractContextManager["Session"]):
     def step(self) -> list[tuple[str, tuple[int, ...], int]]:
         """Drive one fixpoint step. Returns `(relation, row, diff)` events
         that wirelog emitted for the delta callback during this step."""
+        _refuse_during_source_visit(self, "step")
         self._require_mode(_Mode.INCREMENTAL)
         if self._delta_cb is None or self._delta_cb.kind != "delta":
             if self._delta_cb is not None:
@@ -1380,6 +1394,7 @@ class Session(AbstractContextManager["Session"]):
         Commits the session to QUERY mode; subsequent `step()` calls
         raise `WirelogModeError`.
         """
+        _refuse_during_source_visit(self, "snapshot")
         self._require_mode(_Mode.QUERY)
         cb = CallbackHandle("tuple")
         try:
@@ -1401,6 +1416,7 @@ class Session(AbstractContextManager["Session"]):
 
         Raises `RuntimeError` if NumPy is not installed.
         """
+        _refuse_during_source_visit(self, "snapshot_arrays")
         if _np is None:
             raise RuntimeError("snapshot_arrays requires NumPy; install with `pip install numpy`")
         self._require_mode(_Mode.QUERY)
@@ -1423,11 +1439,106 @@ class Session(AbstractContextManager["Session"]):
                 out[rel] = _np.zeros((0, 0), dtype=_np.int64)
         return out
 
+    # --- host source visit (#205) -----------------------------------------
+
+    def source_visit(
+        self,
+        relation: str,
+        visit: SourceRowVisitor,
+        *,
+        max_rows: int,
+    ) -> SourceVisitResult:
+        """Pass every host source row of `relation` to `visit`.
+
+        Same contract as `EasySession.source_visit`: host source rows
+        are the rows inserted (`insert`, `insert_batch`, ...) and not
+        removed, never rows derived by rules; nothing is evaluated, no
+        mode is committed, order is unspecified, and returning ``False``
+        from `visit` stops the visit while any other value continues.
+        Inside `visit`, every mutating, evaluating or closing method of
+        this session raises `SourceQueryBusyError`.
+
+        The advanced session has no forward intern API, so ``STRING``
+        columns decode through this session's intern table: ids seeded
+        with `seed_intern` come back as ``str``, any other id as the raw
+        ``int``. A typed batch that failed part-way makes its relation
+        unsupported for the session's lifetime.
+
+        Args:
+            relation: A user-declared relation whose columns are all
+                ``int64`` or ``symbol``/``string``.
+            visit: Row callback.
+            max_rows: Maximum number of rows to visit (required; no
+                default). ``0`` only succeeds on an empty relation.
+
+        Returns:
+            How many rows were visited and whether the visit completed.
+
+        Raises:
+            SourceQueryWorkLimitError: More than `max_rows` rows exist;
+                ``exc.visited`` callbacks already ran.
+            SourceQueryUnsupportedError: Unsupported column types,
+                inline facts for the relation, or session state.
+            SourceQueryUnknownRelationError: Undeclared, private or
+                engine-generated relation.
+            SourceQueryBusyError: Called from inside a visit callback.
+            SourceQueryError: Any other non-OK status.
+            WirelogVersionError: libwirelog is older than 0.73.0.
+            ExecError: The session is closed.
+        """
+        _refuse_during_source_visit(self, "source_visit")
+        bound = _validate_max_rows(max_rows)
+        relation_b = _encode_relation(relation)
+        if self._closed:
+            raise ExecError("session is closed")
+        _require_source_visit_api("Session.source_visit")
+        schema = self._program.schema(relation)
+        # An undeclared name still goes to C, which answers
+        # UNKNOWN_RELATION before it checks the width.
+        types = tuple(c.type for c in schema.columns) if schema is not None else ()
+        ncols = len(types) if types else 1
+        intern = self._intern
+
+        def decode(ids: tuple[int, ...]) -> tuple[object, ...]:
+            out: list[object] = []
+            for index, raw in enumerate(ids):
+                if index < len(types) and types[index] == ColumnType.STRING:
+                    if intern.contains_id(raw):
+                        out.append(intern.lookup(raw))
+                        continue
+                out.append(int(raw))
+            return tuple(out)
+
+        return _run_source_visit(
+            self,
+            LIB.wirelog_session_source_visit,
+            relation,
+            relation_b,
+            ncols,
+            bound,
+            decode,
+            visit,
+        )
+
+    def source_rows(self, relation: str, *, max_rows: int) -> list[tuple[object, ...]]:
+        """Return every host source row of `relation`, decoded.
+
+        Collects `source_visit`; see it for what counts as a source row
+        and how ``STRING`` columns decode. Raises
+        `SourceQueryWorkLimitError` (and returns nothing partial) if the
+        relation holds more than `max_rows` source rows.
+        """
+        _refuse_during_source_visit(self, "source_rows")
+        rows: list[tuple[object, ...]] = []
+        self.source_visit(relation, rows.append, max_rows=max_rows)
+        return rows
+
     # --- compounds ---------------------------------------------------------
 
     def make_compound(self, functor: str, args: Sequence[CompoundArg]) -> Compound:
         """Allocate a session-local compound. The returned `Compound`
         becomes invalid when this session is closed."""
+        _refuse_during_source_visit(self, "make_compound")
         h = _make_compound_call(
             LIB.wirelog_session_make_compound,
             self._handle,
@@ -1450,6 +1561,7 @@ class Session(AbstractContextManager["Session"]):
         the caller still owns it."""
         if self._closed:
             return
+        _refuse_during_source_visit(self, "close")
         with self._lock if self._lock is not None else _NullCM():
             for c in self._compounds:
                 c.invalidate()
