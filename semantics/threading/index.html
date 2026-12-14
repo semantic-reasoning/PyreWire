@@ -16,7 +16,7 @@
         <link rel="prev" href="../compounds/">
       
       
-        <link rel="next" href="../../reference/sessions/">
+        <link rel="next" href="../source-visit/">
       
       
         
@@ -656,10 +656,49 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#source-visit-callbacks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source visit callbacks
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source-visit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source visit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -1054,6 +1093,21 @@ carries its own dedicated thread:</p>
 <a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>
 <a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="n">asyncio</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">main</span><span class="p">())</span>
 </code></pre></div>
+<h2 id="source-visit-callbacks">Source visit callbacks<a class="headerlink" href="#source-visit-callbacks" title="Permanent link">&para;</a></h2>
+<p><code>source_visit</code> (wirelog &gt;= 0.73.0) runs its callback on the calling
+thread and holds the session lock for the whole visit:</p>
+<ul>
+<li>Other threads that use the same session block until the visit
+  returns, so a callback that waits on such a thread deadlocks.</li>
+<li>From inside the callback, every mutating, evaluating or closing method
+  of the same session raises <code>SourceQueryBusyError</code>.</li>
+<li>With <code>lock=False</code>, calls from other threads during a visit raise
+  <code>SourceQueryBusyError</code> as a best-effort check; a race on <code>close()</code> can
+  still abort the process in C.</li>
+<li>Closing a <code>Session</code>'s borrowed <code>Program</code> inside the callback is a
+  use-after-free.</li>
+</ul>
+<p>See <a href="../source-visit/">Source visit</a> for the full contract.</p>
 
 
 
