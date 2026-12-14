@@ -61,6 +61,7 @@ nav:
       - Compounds: semantics/compounds.md
       - Threading: semantics/threading.md
       - Source visit: semantics/source-visit.md
+      - Source inspection: semantics/source-inspection.md
   - Reference:
       - Sessions: reference/sessions.md
       - Async sessions: reference/async.md

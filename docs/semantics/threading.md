@@ -108,3 +108,13 @@ thread and holds the session lock for the whole visit:
   use-after-free.
 
 See [Source visit](source-visit.md) for the full contract.
+
+## Source inspection
+
+`source_count`, `source_key_exists`, `source_validate` and
+`lookup_symbol` (wirelog >= 0.72.0) take the session lock for one call
+each. Proving a symbol absent needs two of them (`source_validate`, then
+`lookup_symbol`) with nothing interning in between; with `lock=False`,
+keep other threads off the session across both. Inside a visit callback
+on the same session, all four raise `SourceQueryBusyError`. See
+[Source inspection](source-inspection.md).

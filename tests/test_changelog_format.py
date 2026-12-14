@@ -112,6 +112,24 @@ def test_unreleased_section_documents_source_visit():
         assert required in added, required
 
 
+def test_unreleased_section_documents_source_inspection():
+    changelog = (_repo_root() / "CHANGELOG.md").read_text(encoding="utf-8")
+    section = _section(changelog, "Unreleased")
+
+    added = section.split("### Added", 1)[1].split("### Changed", 1)[0]
+    for required in (
+        "source_count",
+        "source_key_exists",
+        "source_validate",
+        "lookup_symbol",
+        "AsyncEasySession",
+        "0.72.0",
+        "examples/source_inspection.py",
+        "#208",
+    ):
+        assert required in added, required
+
+
 def test_114_release_notes_include_engine_refresh():
     changelog = (_repo_root() / "CHANGELOG.md").read_text(encoding="utf-8")
     section = _section(changelog, "1.1.4")

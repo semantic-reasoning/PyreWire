@@ -3,7 +3,8 @@
 `EasySession.source_visit` and `Session.source_visit` (wirelog >= 0.73.0)
 pass the **host source** of a relation to a Python callback, one row at a
 time, without evaluating anything. `source_rows` collects the same rows
-into a list.
+into a list. For counts, key checks and symbol lookups without a
+callback, see [Source inspection](source-inspection.md).
 
 ## Host source vs model
 
