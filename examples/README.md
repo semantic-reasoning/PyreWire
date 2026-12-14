@@ -23,3 +23,4 @@ test under `tests/integration/test_examples.py`.
 | `csv_adapter_reachability.py` | PyreWire IO adapter | Supplies `.input` facts through `register_adapter` and `load_input_files()` |
 | `retraction_basics.py` | wirelog 09 | Symmetric retraction through `step()` |
 | `source_visit.py` | PyreWire (wirelog 0.73.0 source visit) | `source_visit` / `source_rows`: host source rows vs the derived model, early stop, the required `max_rows` bound and `SourceQueryWorkLimitError`, symbol decoding, and why the session refuses mutation from inside the callback (needs wirelog >= 0.73.0) |
+| `source_inspection.py` | PyreWire (wirelog 0.72.0 source inspection) | `source_count` / `source_key_exists` / `source_validate` / `lookup_symbol`: duplicate and derived-only counts, first-column presence, refusing a relation with inline facts, proving a symbol absent without interning it, and the `AsyncEasySession` counterpart (needs wirelog >= 0.72.0) |

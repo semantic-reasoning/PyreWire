@@ -212,3 +212,24 @@ def test_source_visit_example_separates_host_source_from_model() -> None:
     assert out["early_stop_complete"] is False
     assert out["work_limit_visited"] == 2
     assert out["refused_mutation"] == "SourceQueryBusyError"
+
+
+def test_source_inspection_example_counts_without_interning() -> None:
+    """`examples/source_inspection.py` (#208) needs wirelog >= 0.72.0."""
+    from pyrewire._ffi._source import has_source_inspection_api
+
+    if not has_source_inspection_api():
+        pytest.skip("source inspection needs wirelog 0.72.0 or newer")
+
+    mod = _import_example("source_inspection")
+    out = mod.run()
+    assert out["reach_a_d_derived"] is True
+    assert out["duplicate_count"] == 2
+    assert out["derived_only_count"] == 0
+    assert out["key_present"] is True
+    assert out["key_absent"] is False
+    assert out["inline_relation_error"] == "SourceQueryUnsupportedError"
+    assert out["zebra_before"] is None
+    assert out["zebra_count"] == 0
+    assert out["zebra_after"] is None
+    assert out["async_count"] == 2
