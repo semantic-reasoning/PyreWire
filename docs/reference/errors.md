@@ -40,6 +40,27 @@ fallback.
 - [`WirelogInternError`][pyrewire._core.errors.WirelogInternError] — raised
   when a symbol-id reverse lookup fails.
 
+### Source-query statuses (not produced by `check()`)
+
+The host source visit calls (`EasySession.source_visit`,
+`Session.source_visit`, wirelog >= 0.73.0) return a
+`wirelog_source_query_status_t`, mirrored by
+[`SourceQueryStatus`][pyrewire._ffi._enums.SourceQueryStatus]. Its numbers
+overlap `wirelog_error_t` (4 is `BUSY` here but `MEMORY` there), so PyreWire
+maps it separately and every non-OK status raises a
+[`SourceQueryError`][pyrewire._core.errors.SourceQueryError]. A failure is
+never reported as an empty result. Read `exc.status`, not `exc.code`.
+
+| `SourceQueryStatus` | Value | Exception class |
+|---|---|---|
+| `OK` | 0 | — (no exception) |
+| `INVALID_ARGUMENT` | 1 | [`SourceQueryError`][pyrewire._core.errors.SourceQueryError] (base) |
+| `UNKNOWN_RELATION` | 2 | [`SourceQueryUnknownRelationError`][pyrewire._core.errors.SourceQueryUnknownRelationError] |
+| `UNSUPPORTED` | 3 | [`SourceQueryUnsupportedError`][pyrewire._core.errors.SourceQueryUnsupportedError] |
+| `BUSY` | 4 | [`SourceQueryBusyError`][pyrewire._core.errors.SourceQueryBusyError] |
+| `WORK_LIMIT` | 5 | [`SourceQueryWorkLimitError`][pyrewire._core.errors.SourceQueryWorkLimitError] |
+| `OVERFLOW`, `MEMORY`, `INITIALIZATION_FAILED`, `INTERNAL_ERROR` | 6–9 | [`SourceQueryError`][pyrewire._core.errors.SourceQueryError] (base) |
+
 ## Exception handling
 
 ```python
@@ -89,3 +110,15 @@ differ slightly from the table above (e.g. `OK` vs `ok`).
 ::: pyrewire._core.errors.WirelogModeError
 
 ::: pyrewire._core.errors.WirelogInternError
+
+::: pyrewire._core.errors.SourceQueryError
+
+::: pyrewire._core.errors.SourceQueryUnknownRelationError
+
+::: pyrewire._core.errors.SourceQueryUnsupportedError
+
+::: pyrewire._core.errors.SourceQueryBusyError
+
+::: pyrewire._core.errors.SourceQueryWorkLimitError
+
+::: pyrewire._ffi._enums.SourceQueryStatus

@@ -6,7 +6,7 @@ Every wirelog C entry point that can fail returns `wirelog_error_t`
 typed Python exception so high-level callers can do
 `except CompoundBusyError: retry()` without inspecting integer codes.
 
-Three exception classes have no wirelog counterpart:
+Several exception classes have no wirelog `wirelog_error_t` counterpart:
 
 - `WirelogVersionError` is raised when the loaded libwirelog is missing
   an optional capability/symbol required by a PyreWire API (e.g.
@@ -17,6 +17,11 @@ Three exception classes have no wirelog counterpart:
   must be closed and reopened to switch modes.  It is NOT produced by
   ``check()``.
 - `WirelogInternError` is raised when a reverse-intern lookup fails.
+- `SourceQueryError` and its subclasses report a non-OK
+  `wirelog_source_query_status_t` from the host source inspection calls
+  (#205). That status is a separate numeric namespace from
+  `wirelog_error_t`, so `raise_for_source_status()` maps it and
+  ``check()`` / ``error_string()`` are never used for it.
 
 `error_string(rc)` prefers `LIB.wirelog_error_string` (exported since
 semantic-reasoning/wirelog#841). If the symbol is missing (pre-#841
@@ -30,7 +35,7 @@ from __future__ import annotations
 import ctypes
 
 from .._ffi import LIB
-from .._ffi._enums import ErrorCode
+from .._ffi._enums import ErrorCode, SourceQueryStatus
 
 
 class WirelogError(Exception):
@@ -243,6 +248,118 @@ class WirelogInternError(WirelogError):
     """
 
 
+class SourceQueryError(WirelogError):
+    """Raised when a host source inspection call returns a non-OK status.
+
+    A failure is never an answer: in particular it never means the
+    relation is empty. The authoritative field is ``status``; the
+    inherited ``code`` stays ``ErrorCode.UNKNOWN`` because source-query
+    statuses are not ``wirelog_error_t`` values.
+
+    Statuses without a dedicated subclass (``INVALID_ARGUMENT``,
+    ``OVERFLOW``, ``MEMORY``, ``INITIALIZATION_FAILED``,
+    ``INTERNAL_ERROR``, or a value this PyreWire does not know) raise
+    this base class.
+
+    Attributes:
+        status: The ``SourceQueryStatus``, or the raw ``int`` when the
+            value is not a known member.
+        relation: The relation the call inspected.
+        visited: Number of row callbacks that already ran before the
+            failure (0 unless the call was a visit stopped by
+            ``WORK_LIMIT``).
+        max_rows: The row bound the call was given, or ``None`` when the
+            error was raised before any bound applied.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status: SourceQueryStatus | int,
+        relation: str,
+        visited: int = 0,
+        max_rows: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status = status
+        self.relation = relation
+        self.visited = visited
+        self.max_rows = max_rows
+
+
+class SourceQueryUnknownRelationError(SourceQueryError):
+    """Raised for ``SOURCE_QUERY_UNKNOWN_RELATION``: the relation is not
+    declared, or it is private or engine-generated (a name starting with
+    ``$`` or ``__``)."""
+
+
+class SourceQueryUnsupportedError(SourceQueryError):
+    """Raised for ``SOURCE_QUERY_UNSUPPORTED``: the relation or session is
+    outside the inspected subset.
+
+    Typical causes are a column that is not scalar ``int64`` or
+    ``symbol``/``string`` (for example a ``float``), inline facts for the
+    relation in the program, or a session with sealed or cold input.
+    """
+
+
+class SourceQueryBusyError(SourceQueryError):
+    """Raised for ``SOURCE_QUERY_BUSY``, and by PyreWire itself when a
+    session operation is attempted from inside a source visit callback.
+
+    wirelog reserves the session while a visit callback runs: nested
+    inspection is refused, mutation and evaluation are refused, and
+    closing the session there would abort the process. PyreWire refuses
+    those calls before they reach the C library.
+    """
+
+
+class SourceQueryWorkLimitError(SourceQueryError):
+    """Raised for ``SOURCE_QUERY_WORK_LIMIT``: answering needs more source
+    rows than ``max_rows`` allows.
+
+    For a visit, ``visited`` callbacks (equal to ``max_rows``) already
+    ran. The visit is not resumable; call again with a larger bound.
+    """
+
+
+_SOURCE_STATUS_TO_CLS: dict[int, type[SourceQueryError]] = {
+    int(SourceQueryStatus.UNKNOWN_RELATION): SourceQueryUnknownRelationError,
+    int(SourceQueryStatus.UNSUPPORTED): SourceQueryUnsupportedError,
+    int(SourceQueryStatus.BUSY): SourceQueryBusyError,
+    int(SourceQueryStatus.WORK_LIMIT): SourceQueryWorkLimitError,
+}
+
+
+def raise_for_source_status(
+    status: int,
+    *,
+    relation: str,
+    visited: int,
+    max_rows: int | None,
+) -> None:
+    """Raise the matching `SourceQueryError` if `status` is not OK.
+
+    The message is built from the status name, never from
+    ``error_string()``, whose table is indexed by ``wirelog_error_t``.
+    """
+    raw = int(status)
+    if raw == int(SourceQueryStatus.OK):
+        return
+    try:
+        known: SourceQueryStatus | int = SourceQueryStatus(raw)
+        name = SourceQueryStatus(raw).name
+    except ValueError:
+        known = raw
+        name = f"status {raw}"
+    cls = _SOURCE_STATUS_TO_CLS.get(raw, SourceQueryError)
+    message = f"source query on {relation!r} failed: {name}"
+    if raw == int(SourceQueryStatus.WORK_LIMIT):
+        message += f" (max_rows={max_rows}, visited={visited}; the visit is not resumable)"
+    raise cls(message, status=known, relation=relation, visited=visited, max_rows=max_rows)
+
+
 # --- Error-code mapping -----------------------------------------------------
 
 _CODE_TO_CLS: dict[int, type[WirelogError]] = {
@@ -325,6 +442,12 @@ __all__ = [
     "WirelogVersionError",
     "WirelogModeError",
     "WirelogInternError",
+    "SourceQueryError",
+    "SourceQueryUnknownRelationError",
+    "SourceQueryUnsupportedError",
+    "SourceQueryBusyError",
+    "SourceQueryWorkLimitError",
     "check",
     "error_string",
+    "raise_for_source_status",
 ]

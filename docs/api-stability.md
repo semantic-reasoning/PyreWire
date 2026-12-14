@@ -59,6 +59,7 @@ The v1 stable public API includes these exported names:
 - `AggFn`
 - `StrFn`
 - `ErrorCode`
+- `SourceQueryStatus`
 
 ### Exported errors
 
@@ -75,6 +76,11 @@ The v1 stable public API includes these exported names:
 - `WirelogVersionError`
 - `WirelogModeError`
 - `WirelogInternError`
+- `SourceQueryError`
+- `SourceQueryUnknownRelationError`
+- `SourceQueryUnsupportedError`
+- `SourceQueryBusyError`
+- `SourceQueryWorkLimitError`
 
 ### Helpers and utilities
 
