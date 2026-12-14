@@ -54,7 +54,7 @@ from ._ffi._enums import (
     SourceQueryStatus,
     TypedErrorCode,
 )
-from ._ffi._source import has_source_visit_api
+from ._ffi._source import has_source_inspection_api, has_source_visit_api
 from ._ffi._types import (
     EASY_OPEN_OPTS_SIZE,
     TYPED_ERROR_MESSAGE_CAPACITY,
@@ -268,6 +268,200 @@ def _run_source_visit(
         int(status), relation=relation, visited=int(visited.value), max_rows=max_rows
     )
     return SourceVisitResult(visited=int(visited.value), complete=bool(complete.value))
+
+
+# --- host source inspection helpers (#208) ----------------------------------
+
+_INT64_MIN = -(2**63)
+_INT64_MAX = 2**63 - 1
+_UINT32_MAX = 2**32 - 1
+
+# Encodes one probe value to an int64 lane, or returns None for a str the
+# session has never interned: it has no id yet, so no row holds that id in
+# a symbol column. (On an int64 column a str stands for its id, as in
+# `insert`; see the `source_count` docstring.)
+_ProbeEncoder = Callable[[object], "int | None"]
+
+
+def _require_source_inspection_api(method: str) -> None:
+    if not has_source_inspection_api():
+        raise WirelogVersionError(
+            f"{method} requires libwirelog with the source inspection entry points "
+            f"(wirelog >= 0.72.0); the loaded engine does not export them. The "
+            f"loader floor still admits 0.52.0, so a source install against an "
+            f"older system libwirelog reaches this."
+        )
+
+
+def _validate_ncols(ncols: object) -> int:
+    """Return `ncols` as an int in ``1 .. 2**32 - 1``; ``bool`` is rejected."""
+    if isinstance(ncols, bool):
+        raise TypeError("ncols must be an int, not bool")
+    try:
+        width = operator.index(ncols)  # type: ignore[arg-type]
+    except TypeError:
+        raise TypeError(f"ncols must be an int, not {type(ncols).__name__}") from None
+    if not 1 <= width <= _UINT32_MAX:
+        raise ValueError(f"ncols must be between 1 and 2**32 - 1, got {width}")
+    return int(width)
+
+
+def _check_int64(value: int) -> int:
+    """Refuse an int outside int64: ctypes would truncate it silently."""
+    if not _INT64_MIN <= value <= _INT64_MAX:
+        raise ValueError(f"value {value} does not fit in a signed 64-bit lane")
+    return value
+
+
+def _probe_values(row: object) -> list[object]:
+    """Materialise a probe row, refusing a bare string and an empty row."""
+    if isinstance(row, (str, bytes, bytearray)):
+        raise TypeError(
+            f"row must be a sequence of values, not {type(row).__name__}; "
+            f"wrap a single value as [value]"
+        )
+    values: list[object] = list(row)  # type: ignore[call-overload]
+    if not values:
+        raise ValueError("row must not be empty")
+    _validate_ncols(len(values))
+    return values
+
+
+def _source_fn(session: Any, name: str) -> Any:
+    return getattr(LIB, session._SOURCE_PREFIX + name)
+
+
+def _source_lookup(session: Any, text: str) -> int | None:
+    """Call ``*_lookup_symbol``; the caller holds `session._serialize()`."""
+    try:
+        text_b = text.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError(f"symbol is not valid UTF-8 text: {text!r}") from exc
+    if b"\x00" in text_b:
+        raise ValueError(f"symbol contains a NUL character: {text!r}")
+    out_id = ctypes.c_int64(-1)
+    found = ctypes.c_bool(False)
+    status = _source_fn(session, "lookup_symbol")(
+        session._handle, text_b, ctypes.byref(out_id), ctypes.byref(found)
+    )
+    raise_for_source_status(
+        int(status), relation="", visited=0, max_rows=None, operation="lookup_symbol"
+    )
+    return int(out_id.value) if found.value else None
+
+
+def _source_validate_call(session: Any, relation: str, relation_b: bytes, ncols: int) -> None:
+    """Call ``*_source_validate``; the caller holds `session._serialize()`."""
+    status = _source_fn(session, "source_validate")(
+        session._handle, relation_b, ctypes.c_uint32(ncols)
+    )
+    raise_for_source_status(
+        int(status), relation=relation, visited=0, max_rows=None, operation="source_validate"
+    )
+
+
+def _inspection_prelude(session: Any, op: str, relation: str) -> bytes:
+    """Checks shared by every inspection call, before any C call."""
+    relation_b = _encode_relation(relation)
+    if session._closed:
+        raise ExecError("session is closed")
+    _require_source_inspection_api(f"{type(session).__name__}.{op}")
+    return relation_b
+
+
+def _run_source_count(
+    session: Any, relation: str, row: object, max_rows: object, encode: _ProbeEncoder
+) -> int:
+    """Shared core of `source_count` for both session classes."""
+    _refuse_during_source_visit(session, "source_count")
+    bound = _validate_max_rows(max_rows)
+    values = _probe_values(row)
+    relation_b = _inspection_prelude(session, "source_count", relation)
+    with session._serialize():
+        encoded = [encode(v) for v in values]
+        lanes = [lane for lane in encoded if lane is not None]
+        if len(lanes) != len(encoded):
+            # A str the session never interned has no id, so no row
+            # holds it in a symbol column and the answer is 0 -- but
+            # only for a relation the call is valid for, at the width
+            # the caller passed: a failure is never absence. (A str on
+            # an int64 column stands for its future id; documented.)
+            _source_validate_call(session, relation, relation_b, len(encoded))
+            return 0
+        arr = (ctypes.c_int64 * len(lanes))(*lanes)
+        out = ctypes.c_uint64(0)
+        status = _source_fn(session, "source_count")(
+            session._handle,
+            relation_b,
+            arr,
+            ctypes.c_uint32(len(lanes)),
+            ctypes.c_uint64(bound),
+            ctypes.byref(out),
+        )
+    raise_for_source_status(
+        int(status), relation=relation, visited=0, max_rows=bound, operation="source_count"
+    )
+    return int(out.value)
+
+
+def _run_source_key_exists(
+    session: Any,
+    relation: str,
+    key: object,
+    max_rows: object,
+    encode: _ProbeEncoder,
+    width: Callable[[], int],
+) -> bool:
+    """Shared core of `source_key_exists` for both session classes.
+
+    `width` gives the declared width; it is only needed when `key` is a
+    symbol the session never interned.
+    """
+    _refuse_during_source_visit(session, "source_key_exists")
+    bound = _validate_max_rows(max_rows)
+    relation_b = _inspection_prelude(session, "source_key_exists", relation)
+    with session._serialize():
+        lane = encode(key)
+        if lane is None:
+            _source_validate_call(session, relation, relation_b, width())
+            return False
+        out = ctypes.c_bool(False)
+        status = _source_fn(session, "source_key_exists")(
+            session._handle,
+            relation_b,
+            ctypes.c_int64(lane),
+            ctypes.c_uint64(bound),
+            ctypes.byref(out),
+        )
+    raise_for_source_status(
+        int(status), relation=relation, visited=0, max_rows=bound, operation="source_key_exists"
+    )
+    return bool(out.value)
+
+
+def _run_source_validate(
+    session: Any, relation: str, ncols: object, width: Callable[[], int]
+) -> None:
+    """Shared core of `source_validate` for both session classes."""
+    _refuse_during_source_visit(session, "source_validate")
+    expected = _validate_ncols(ncols) if ncols is not None else None
+    relation_b = _inspection_prelude(session, "source_validate", relation)
+    with session._serialize():
+        _source_validate_call(
+            session, relation, relation_b, expected if expected is not None else width()
+        )
+
+
+def _run_lookup_symbol(session: Any, text: object) -> int | None:
+    """Shared core of `lookup_symbol` for both session classes."""
+    _refuse_during_source_visit(session, "lookup_symbol")
+    if not isinstance(text, str):
+        raise TypeError(f"symbol must be a str, not {type(text).__name__}")
+    if session._closed:
+        raise ExecError("session is closed")
+    _require_source_inspection_api(f"{type(session).__name__}.lookup_symbol")
+    with session._serialize():
+        return _source_lookup(session, text)
 
 
 class _NullCM:
@@ -550,6 +744,181 @@ class EasySession(AbstractContextManager["EasySession"]):
         rows: list[tuple[object, ...]] = []
         self.source_visit(relation, rows.append, max_rows=max_rows)
         return rows
+
+    # --- host source inspection (#208) -------------------------------------
+
+    _SOURCE_PREFIX = "wirelog_easy_"
+
+    def _probe_lane(self, value: object) -> int | None:
+        """Encode one probe value like `insert` does, without interning.
+
+        ``str`` is looked up, never interned: None means the session has
+        never seen the symbol.
+        """
+        if isinstance(value, bool):
+            return 1 if value else 0
+        if isinstance(value, int):
+            return _check_int64(int(value))
+        if isinstance(value, float):
+            return ctypes.c_int64.from_buffer_copy(ctypes.c_double(value)).value
+        if isinstance(value, str):
+            return _source_lookup(self, value)
+        raise TypeError(f"unsupported row value type: {type(value).__name__}")
+
+    def _declared_width(self, relation: str) -> int:
+        if self._schema_program is None:
+            raise ExecError(
+                f"schema unavailable for this session; cannot size a source query "
+                f"of {relation!r}"
+            )
+        schema = self._schema_program.schema(relation)
+        # An undeclared name still goes to C, which answers
+        # UNKNOWN_RELATION before it checks the width.
+        return (len(schema.columns) if schema is not None else 0) or 1
+
+    def source_count(self, relation: str, row: Sequence[object], *, max_rows: int) -> int:
+        """Count the host source occurrences of `row` in `relation`.
+
+        Host source rows are what `source_visit` visits: rows inserted
+        and not removed, never rows derived by rules. A row inserted
+        twice counts 2. Nothing is evaluated, no session mode is
+        committed, and the lazy session is not built (before the first
+        build, every supported relation counts 0).
+
+        Values encode as `insert` encodes them, except that a ``str`` is
+        looked up instead of interned, so this never grows the intern
+        table. A ``str`` the session never interned has no id, so no row
+        holds it in a ``symbol`` column: the count is 0 once `relation`
+        validates at ``len(row)`` columns, and other lanes are not
+        checked then (nor is `max_rows`).
+
+        A ``str`` aimed at an ``int64`` column stands for its intern id,
+        exactly as in `insert`. Until it is interned that answer is 0
+        too, but it can change once something interns the string, with
+        no change to the source. Pass ints for ``int64`` columns.
+
+        Args:
+            relation: A user-declared relation whose columns are all
+                ``int64`` or ``symbol``/``string``.
+            row: One value per declared column.
+            max_rows: Maximum number of source rows to examine
+                (required); counting needs the whole source.
+
+        Returns:
+            The number of source occurrences equal to `row`.
+
+        Raises:
+            SourceQueryWorkLimitError: The source holds more than
+                `max_rows` rows.
+            SourceQueryUnsupportedError: Unsupported column types,
+                inline facts for the relation, or session state.
+            SourceQueryUnknownRelationError: Undeclared, private or
+                engine-generated relation.
+            SourceQueryBusyError: Called from inside a visit callback.
+            SourceQueryError: Any other non-OK status, for instance a
+                row of the wrong width (``INVALID_ARGUMENT``).
+            TypeError: `row` is a bare string, or holds an unsupported
+                value type.
+            ValueError: `row` is empty, or an int does not fit in int64.
+            WirelogVersionError: libwirelog is older than 0.72.0.
+            ExecError: The session is closed.
+        """
+        return _run_source_count(self, relation, row, max_rows, self._probe_lane)
+
+    def source_key_exists(self, relation: str, key: object, *, max_rows: int) -> bool:
+        """Report whether a host source row of `relation` has `key` first.
+
+        The whole declared schema is validated, then the source is
+        scanned: True may be answered at the first match, False only
+        after every source row was examined, so a nonempty source needs
+        `max_rows` to reach its end. `key` encodes like a value of
+        `source_count`; a ``str`` the session never interned answers
+        False once `relation` validates, with the same ``int64``-column
+        caveat as `source_count`.
+
+        Args:
+            relation: A user-declared relation whose columns are all
+                ``int64`` or ``symbol``/``string``.
+            key: Value of the first column.
+            max_rows: Maximum number of source rows to examine
+                (required).
+
+        Returns:
+            True when some source row has `key` in its first column.
+
+        Raises:
+            SourceQueryWorkLimitError: `max_rows` rows were examined
+                without a match and more remain.
+            SourceQueryUnsupportedError: Unsupported column types,
+                inline facts for the relation, or session state.
+            SourceQueryUnknownRelationError: Undeclared, private or
+                engine-generated relation.
+            SourceQueryBusyError: Called from inside a visit callback.
+            SourceQueryError: Any other non-OK status.
+            TypeError: `key` has an unsupported type.
+            ValueError: An int `key` does not fit in int64.
+            WirelogVersionError: libwirelog is older than 0.72.0.
+            ExecError: The session is closed, or its schema view is
+                unavailable when an unknown symbol needs the width.
+        """
+        return _run_source_key_exists(
+            self,
+            relation,
+            key,
+            max_rows,
+            self._probe_lane,
+            lambda: self._declared_width(relation),
+        )
+
+    def source_validate(self, relation: str, ncols: int | None = None) -> None:
+        """Check that `relation` can be inspected at `ncols` columns.
+
+        Validates session state, relation identity, schema, origin,
+        width and source storage without reading any row. Success says
+        nothing about which rows are present.
+
+        Args:
+            relation: Relation name.
+            ncols: The width to check; defaults to the declared width.
+
+        Raises:
+            SourceQueryUnsupportedError: Unsupported column types,
+                inline facts for the relation, or session state.
+            SourceQueryUnknownRelationError: Undeclared, private or
+                engine-generated relation.
+            SourceQueryBusyError: Called from inside a visit callback.
+            SourceQueryError: Any other non-OK status, for instance a
+                width that does not match (``INVALID_ARGUMENT``).
+            TypeError: `ncols` is not an int.
+            ValueError: `ncols` is outside ``1 .. 2**32 - 1``.
+            WirelogVersionError: libwirelog is older than 0.72.0.
+            ExecError: The session is closed, or its schema view is
+                unavailable when `ncols` is omitted.
+        """
+        _run_source_validate(self, relation, ncols, lambda: self._declared_width(relation))
+
+    def lookup_symbol(self, text: str) -> int | None:
+        """Return the intern id of `text`, or None, without interning it.
+
+        Unlike `intern`, a miss leaves the intern table unchanged. A
+        miss holds only until something interns: `intern`, `insert` and
+        `insert_sym` with a new string, or a `step` whose rules build
+        strings.
+
+        Args:
+            text: Symbol text.
+
+        Returns:
+            The id, or None when the session has never interned `text`.
+
+        Raises:
+            SourceQueryBusyError: Called from inside a visit callback.
+            TypeError: `text` is not a ``str``.
+            ValueError: `text` holds a NUL or cannot be encoded as UTF-8.
+            WirelogVersionError: libwirelog is older than 0.72.0.
+            ExecError: The session is closed.
+        """
+        return _run_lookup_symbol(self, text)
 
     # --- variadic *_sym wrappers (#44) -------------------------------------
     #

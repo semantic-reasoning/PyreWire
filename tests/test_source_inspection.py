@@ -1,0 +1,421 @@
+# SPDX-License-Identifier: Apache-2.0 OR GPL-3.0-or-later
+"""Tests for host source inspection on the session classes (#208).
+
+`source_count`, `source_key_exists`, `source_validate` and
+`lookup_symbol` report on the rows the host inserted and has not
+removed -- never rows derived by rules -- without evaluating and
+without interning.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+import pyrewire.session as session_mod
+from pyrewire import (
+    ExecError,
+    SourceQueryBusyError,
+    SourceQueryError,
+    SourceQueryStatus,
+    SourceQueryUnknownRelationError,
+    SourceQueryUnsupportedError,
+    SourceQueryWorkLimitError,
+    WirelogVersionError,
+)
+from pyrewire._ffi import LIB
+from pyrewire._ffi._source import has_source_inspection_api, has_source_visit_api
+from pyrewire.session import EasySession, _Mode
+
+pytestmark = pytest.mark.skipif(
+    not has_source_inspection_api(),
+    reason="loaded libwirelog does not export the source inspection entry points",
+)
+
+needs_visit = pytest.mark.skipif(
+    not has_source_visit_api(),
+    reason="loaded libwirelog does not export the source visit entry points",
+)
+
+EASY_SRC = """\
+.decl edge(a: symbol, b: symbol)
+.decl reach(a: symbol, b: symbol)
+reach(X, Y) :- edge(X, Y).
+reach(X, Z) :- reach(X, Y), edge(Y, Z).
+.decl num(a: int64, b: int64)
+.decl inl(a: symbol)
+inl("inline").
+.decl __hidden(a: int64)
+"""
+
+BIG = 1_000
+
+
+@pytest.fixture
+def easy():
+    s = EasySession(EASY_SRC)
+    yield s
+    s.close()
+
+
+# --- source_count -----------------------------------------------------------
+
+
+def test_count_duplicates_and_removal(easy):
+    easy.insert("num", [1, 2])
+    easy.insert("num", [1, 2])
+    easy.insert("num", [3, 4])
+    assert easy.source_count("num", [1, 2], max_rows=BIG) == 2
+    assert easy.source_count("num", (3, 4), max_rows=BIG) == 1
+    assert easy.source_count("num", [9, 9], max_rows=BIG) == 0
+    easy.remove("num", [1, 2])
+    assert easy.source_count("num", [1, 2], max_rows=BIG) == 1
+
+
+def test_count_symbols(easy):
+    easy.insert("edge", ["a", "b"])
+    assert easy.source_count("edge", ["a", "b"], max_rows=BIG) == 1
+    assert easy.source_count("edge", ["b", "a"], max_rows=BIG) == 0
+
+
+def test_count_ignores_derived_rows(easy):
+    easy.insert("edge", ["a", "b"])
+    easy.insert("edge", ["b", "c"])
+    derived = {row for rel, row, diff in easy.step() if rel == "reach" and diff > 0}
+    # reach(a, c) is derived, never host input.
+    assert ("a", "c") in derived
+    assert easy.source_count("reach", ["a", "c"], max_rows=BIG) == 0
+    easy.insert("reach", ["a", "c"])
+    assert easy.source_count("reach", ["a", "c"], max_rows=BIG) == 1
+
+
+def test_count_work_limit(easy):
+    for i in range(3):
+        easy.insert("num", [i, i])
+    with pytest.raises(SourceQueryWorkLimitError) as info:
+        easy.source_count("num", [0, 0], max_rows=2)
+    assert info.value.max_rows == 2
+    assert info.value.visited == 0
+    assert "source_count" in str(info.value)
+    assert easy.source_count("num", [0, 0], max_rows=3) == 1
+
+
+def test_count_zero_bound_on_empty_source(easy):
+    assert easy.source_count("num", [1, 2], max_rows=0) == 0
+
+
+def test_count_wrong_width_raises(easy):
+    easy.insert("num", [1, 2])
+    with pytest.raises(SourceQueryError) as info:
+        easy.source_count("num", [1], max_rows=BIG)
+    assert info.value.status == SourceQueryStatus.INVALID_ARGUMENT
+
+
+def test_unknown_symbol_counts_zero_without_interning(easy):
+    easy.insert("edge", ["a", "b"])
+    size = easy._intern.size()
+    assert easy.source_count("edge", ["ghost", "b"], max_rows=BIG) == 0
+    assert easy.lookup_symbol("ghost") is None
+    assert easy._intern.size() == size
+
+
+def test_unknown_symbol_still_validates_width(easy):
+    # A failure is never absence: the short-circuit validates at the
+    # width the caller passed, as C count would.
+    easy.insert("edge", ["a", "b"])
+    with pytest.raises(SourceQueryError) as info:
+        easy.source_count("edge", ["ghost"], max_rows=BIG)
+    assert info.value.status == SourceQueryStatus.INVALID_ARGUMENT
+
+
+def test_unknown_symbol_still_validates_relation(easy):
+    with pytest.raises(SourceQueryUnknownRelationError):
+        easy.source_count("nope", ["ghost"], max_rows=BIG)
+    with pytest.raises(SourceQueryUnknownRelationError):
+        easy.source_count("__hidden", ["ghost"], max_rows=BIG)
+    with pytest.raises(SourceQueryUnsupportedError):
+        easy.source_count("inl", ["ghost"], max_rows=BIG)
+
+
+def test_unknown_symbol_skips_other_lanes(easy):
+    # Documented: once one symbol is unknown, no row can match, and the
+    # other lanes are not sent to C.
+    easy.insert("edge", ["a", "b"])
+    assert easy.source_count("edge", ["ghost", 99_999], max_rows=BIG) == 0
+    with pytest.raises(SourceQueryError) as info:
+        easy.source_count("edge", ["a", 99_999], max_rows=BIG)
+    assert info.value.status == SourceQueryStatus.INVALID_ARGUMENT
+
+
+def test_str_on_int64_column_stands_for_its_future_id(easy):
+    # Documented caveat: on an int64 column a str stands for its intern
+    # id, as in insert(). Before interning the answer is 0 / False; it
+    # changes once the string is interned, with no change to the source.
+    for i in range(50):
+        easy.insert("num", [i, 0])
+    assert easy.lookup_symbol("ghost-int") is None
+    assert easy.source_count("num", ["ghost-int", 0], max_rows=BIG) == 0
+    assert easy.source_key_exists("num", "ghost-int", max_rows=BIG) is False
+    sid = easy.intern("ghost-int")
+    assert 0 <= sid < 50
+    assert easy.source_count("num", ["ghost-int", 0], max_rows=BIG) == 1
+    assert easy.source_key_exists("num", "ghost-int", max_rows=BIG) is True
+
+
+def test_count_float_and_bool_encode_like_insert():
+    with EasySession(".decl f(x: int64, y: int64)\n") as s:
+        s.insert("f", [True, 0])
+        assert s.source_count("f", [1, False], max_rows=BIG) == 1
+
+
+# --- source_key_exists ------------------------------------------------------
+
+
+def test_key_exists(easy):
+    easy.insert("num", [1, 2])
+    easy.insert("num", [3, 4])
+    assert easy.source_key_exists("num", 3, max_rows=BIG) is True
+    assert easy.source_key_exists("num", 2, max_rows=BIG) is False
+    assert easy.source_key_exists("num", 99_999, max_rows=BIG) is False
+
+
+def test_key_exists_true_early(easy):
+    for i in range(5):
+        easy.insert("num", [7, i])
+    assert easy.source_key_exists("num", 7, max_rows=1) is True
+
+
+def test_key_exists_false_needs_full_scan(easy):
+    for i in range(3):
+        easy.insert("num", [i, i])
+    with pytest.raises(SourceQueryWorkLimitError) as info:
+        easy.source_key_exists("num", 99, max_rows=2)
+    assert "source_key_exists" in str(info.value)
+
+
+def test_key_exists_symbols(easy):
+    easy.insert("edge", ["a", "b"])
+    size = easy._intern.size()
+    assert easy.source_key_exists("edge", "a", max_rows=BIG) is True
+    assert easy.source_key_exists("edge", "b", max_rows=BIG) is False
+    assert easy.source_key_exists("edge", "ghost", max_rows=BIG) is False
+    assert easy._intern.size() == size
+
+
+def test_key_exists_unknown_symbol_still_validates(easy):
+    with pytest.raises(SourceQueryUnknownRelationError):
+        easy.source_key_exists("nope", "ghost", max_rows=BIG)
+    with pytest.raises(SourceQueryUnknownRelationError):
+        easy.source_key_exists("__hidden", "ghost", max_rows=BIG)
+    with pytest.raises(SourceQueryUnsupportedError):
+        easy.source_key_exists("inl", "ghost", max_rows=BIG)
+
+
+def test_key_exists_schema_needed_only_on_miss(easy):
+    easy.insert("num", [1, 2])
+    easy._schema_program = None
+    easy._schema_cache.clear()
+    assert easy.source_key_exists("num", 1, max_rows=BIG) is True
+    with pytest.raises(ExecError, match="schema"):
+        easy.source_key_exists("edge", "ghost", max_rows=BIG)
+
+
+# --- source_validate --------------------------------------------------------
+
+
+def test_validate(easy):
+    easy.source_validate("num")
+    easy.source_validate("num", 2)
+    easy.source_validate("edge")
+    with pytest.raises(SourceQueryError) as info:
+        easy.source_validate("num", 3)
+    assert info.value.status == SourceQueryStatus.INVALID_ARGUMENT
+    with pytest.raises(SourceQueryUnsupportedError):
+        easy.source_validate("inl")
+    with pytest.raises(SourceQueryUnknownRelationError):
+        easy.source_validate("nope")
+    with pytest.raises(SourceQueryUnknownRelationError):
+        easy.source_validate("__hidden")
+
+
+def test_validate_float_relation_is_unsupported():
+    with EasySession(".decl f(x: float)\n") as s:
+        with pytest.raises(SourceQueryUnsupportedError):
+            s.source_validate("f")
+        with pytest.raises(SourceQueryUnsupportedError):
+            s.source_count("f", [1.5], max_rows=BIG)
+
+
+def test_validate_without_schema_needs_ncols(easy):
+    easy._schema_program = None
+    easy._schema_cache.clear()
+    easy.source_validate("num", 2)
+    with pytest.raises(ExecError, match="schema"):
+        easy.source_validate("num")
+
+
+@pytest.mark.parametrize(
+    "bad,exc",
+    [(0, ValueError), (-1, ValueError), (2**32, ValueError), (True, TypeError), ("2", TypeError)],
+)
+def test_validate_bad_ncols(easy, bad, exc):
+    with pytest.raises(exc):
+        easy.source_validate("num", bad)
+
+
+# --- lookup_symbol ----------------------------------------------------------
+
+
+def test_lookup_symbol(easy):
+    assert easy.lookup_symbol("ghost") is None
+    sid = easy.intern("ghost")
+    assert easy.lookup_symbol("ghost") == sid
+
+
+def test_lookup_reads_program_intern_before_build(easy):
+    assert easy.lookup_symbol("inline") is not None
+    assert easy._mode is _Mode.UNSET
+
+
+@pytest.mark.parametrize(
+    "bad,exc", [(b"x", TypeError), (1, TypeError), ("a\x00b", ValueError), ("\ud800", ValueError)]
+)
+def test_lookup_bad_text(easy, bad, exc):
+    with pytest.raises(exc):
+        easy.lookup_symbol(bad)
+
+
+# --- shared behaviour -------------------------------------------------------
+
+
+def test_unbuilt_session_answers_without_building(easy):
+    assert easy.source_count("num", [1, 2], max_rows=BIG) == 0
+    assert easy.source_key_exists("num", 1, max_rows=BIG) is False
+    easy.source_validate("num")
+    assert easy._mode is _Mode.UNSET
+
+
+def test_inspection_commits_no_mode(easy):
+    easy.insert("num", [1, 2])
+    easy.source_count("num", [1, 2], max_rows=BIG)
+    easy.source_key_exists("num", 1, max_rows=BIG)
+    assert easy._mode is _Mode.UNSET
+
+
+@pytest.mark.parametrize(
+    "bad,exc",
+    [(-1, ValueError), (2**64, ValueError), (True, TypeError), (1.5, TypeError), (None, TypeError)],
+)
+def test_bad_max_rows(easy, bad, exc):
+    with pytest.raises(exc):
+        easy.source_count("num", [1, 2], max_rows=bad)
+    with pytest.raises(exc):
+        easy.source_key_exists("num", 1, max_rows=bad)
+
+
+@pytest.mark.parametrize(
+    "row,exc",
+    [
+        ("ab", TypeError),
+        (b"ab", TypeError),
+        ([], ValueError),
+        ([2**63, 0], ValueError),
+        ([-(2**63) - 1, 0], ValueError),
+        ([object(), 0], TypeError),
+    ],
+)
+def test_bad_rows(easy, row, exc):
+    with pytest.raises(exc):
+        easy.source_count("num", row, max_rows=BIG)
+
+
+def test_bad_keys(easy):
+    with pytest.raises(ValueError):
+        easy.source_key_exists("num", 2**63, max_rows=BIG)
+    with pytest.raises(TypeError):
+        easy.source_key_exists("num", object(), max_rows=BIG)
+
+
+def test_nul_in_relation_is_rejected(easy):
+    with pytest.raises(ValueError, match="NUL"):
+        easy.source_count("num\x00x", [1, 2], max_rows=BIG)
+    with pytest.raises(ValueError, match="NUL"):
+        easy.source_validate("num\x00x", 2)
+
+
+def test_closed_session_raises(easy):
+    easy.close()
+    with pytest.raises(ExecError, match="closed"):
+        easy.source_count("num", [1, 2], max_rows=BIG)
+    with pytest.raises(ExecError, match="closed"):
+        easy.source_key_exists("num", 1, max_rows=BIG)
+    with pytest.raises(ExecError, match="closed"):
+        easy.source_validate("num")
+    with pytest.raises(ExecError, match="closed"):
+        easy.lookup_symbol("a")
+
+
+def test_missing_symbols_raise_version_error(easy, monkeypatch):
+    monkeypatch.setattr(session_mod, "has_source_inspection_api", lambda: False)
+    calls = [
+        lambda: easy.source_count("num", [1, 2], max_rows=BIG),
+        lambda: easy.source_key_exists("num", 1, max_rows=BIG),
+        lambda: easy.source_validate("num"),
+        lambda: easy.lookup_symbol("a"),
+    ]
+    for call in calls:
+        with pytest.raises(WirelogVersionError, match="0.72.0"):
+            call()
+
+
+_STATUSES = [int(s) for s in SourceQueryStatus if s != SourceQueryStatus.OK] + [42]
+
+
+@pytest.mark.parametrize("status", _STATUSES)
+def test_every_status_raises(easy, monkeypatch, status):
+    for name in (
+        "wirelog_easy_source_count",
+        "wirelog_easy_source_key_exists",
+        "wirelog_easy_source_validate",
+        "wirelog_easy_lookup_symbol",
+    ):
+        monkeypatch.setattr(LIB, name, lambda *a, _s=status: _s, raising=False)
+    calls = [
+        lambda: easy.source_count("num", [1, 2], max_rows=BIG),
+        lambda: easy.source_key_exists("num", 1, max_rows=BIG),
+        lambda: easy.source_validate("num"),
+        lambda: easy.lookup_symbol("a"),
+    ]
+    for call in calls:
+        with pytest.raises(SourceQueryError) as info:
+            call()
+        assert int(info.value.status) == status
+
+
+# --- inside a visit callback ------------------------------------------------
+
+_EASY_CALLS = {
+    "source_count": lambda s: s.source_count("num", [1, 1], max_rows=BIG),
+    "source_key_exists": lambda s: s.source_key_exists("num", 1, max_rows=BIG),
+    "source_validate": lambda s: s.source_validate("num"),
+    "lookup_symbol": lambda s: s.lookup_symbol("a"),
+}
+
+
+@needs_visit
+@pytest.mark.parametrize("name", sorted(_EASY_CALLS))
+def test_inspection_inside_visit_is_refused(easy, name):
+    easy.insert("num", [1, 1])
+    caught: list[BaseException] = []
+
+    def visit(_row):
+        try:
+            _EASY_CALLS[name](easy)
+        except BaseException as exc:  # noqa: BLE001 -- recorded for the assert
+            caught.append(exc)
+
+    easy.source_visit("num", visit, max_rows=BIG)
+    assert len(caught) == 1
+    assert isinstance(caught[0], SourceQueryBusyError)
+    assert name in str(caught[0])
+    # Usable again once the visit returned.
+    _EASY_CALLS[name](easy)

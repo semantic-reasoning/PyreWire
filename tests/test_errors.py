@@ -222,3 +222,45 @@ def test_source_query_errors_exported_from_package():
     ):
         assert name in pyrewire.__all__
         assert getattr(pyrewire, name) is not None
+
+
+# --- source inspection operations (#208) ---------------------------------
+
+
+@pytest.mark.parametrize("operation", ["source_count", "source_key_exists"])
+def test_source_status_work_limit_outside_visit(operation):
+    with pytest.raises(SourceQueryWorkLimitError) as info:
+        raise_for_source_status(
+            int(SourceQueryStatus.WORK_LIMIT),
+            relation="edge",
+            visited=0,
+            max_rows=3,
+            operation=operation,
+        )
+    text = str(info.value)
+    assert text.startswith(f"{operation} on 'edge' failed: WORK_LIMIT")
+    assert "max_rows=3" in text
+    assert "visited" not in text
+    assert "resumable" not in text
+    assert info.value.visited == 0
+
+
+def test_source_status_lookup_without_relation():
+    with pytest.raises(SourceQueryBusyError) as info:
+        raise_for_source_status(
+            int(SourceQueryStatus.BUSY),
+            relation="",
+            visited=0,
+            max_rows=None,
+            operation="lookup_symbol",
+        )
+    assert str(info.value) == "lookup_symbol failed: BUSY"
+    assert info.value.relation == ""
+
+
+def test_source_status_visit_message_unchanged_by_default():
+    with pytest.raises(SourceQueryError) as info:
+        raise_for_source_status(
+            int(SourceQueryStatus.UNSUPPORTED), relation="r", visited=0, max_rows=1
+        )
+    assert str(info.value) == "source query on 'r' failed: UNSUPPORTED"

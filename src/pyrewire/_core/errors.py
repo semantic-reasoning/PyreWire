@@ -338,11 +338,21 @@ def raise_for_source_status(
     relation: str,
     visited: int,
     max_rows: int | None,
+    operation: str = "visit",
 ) -> None:
     """Raise the matching `SourceQueryError` if `status` is not OK.
 
     The message is built from the status name, never from
     ``error_string()``, whose table is indexed by ``wirelog_error_t``.
+
+    Args:
+        status: Raw ``wirelog_source_query_status_t`` value.
+        relation: Relation the call named (``""`` for a symbol lookup).
+        visited: Callbacks that ran (always 0 outside a visit).
+        max_rows: The row bound passed, or None.
+        operation: The source query that failed: ``"visit"`` (the
+            default), ``"source_count"``, ``"source_key_exists"``,
+            ``"source_validate"`` or ``"lookup_symbol"``.
     """
     raw = int(status)
     if raw == int(SourceQueryStatus.OK):
@@ -354,9 +364,17 @@ def raise_for_source_status(
         known = raw
         name = f"status {raw}"
     cls = _SOURCE_STATUS_TO_CLS.get(raw, SourceQueryError)
-    message = f"source query on {relation!r} failed: {name}"
+    if operation == "visit":
+        message = f"source query on {relation!r} failed: {name}"
+    elif relation:
+        message = f"{operation} on {relation!r} failed: {name}"
+    else:
+        message = f"{operation} failed: {name}"
     if raw == int(SourceQueryStatus.WORK_LIMIT):
-        message += f" (max_rows={max_rows}, visited={visited}; the visit is not resumable)"
+        if operation == "visit":
+            message += f" (max_rows={max_rows}, visited={visited}; the visit is not resumable)"
+        else:
+            message += f" (max_rows={max_rows}; call again with a larger bound)"
     raise cls(message, status=known, relation=relation, visited=visited, max_rows=max_rows)
 
 
