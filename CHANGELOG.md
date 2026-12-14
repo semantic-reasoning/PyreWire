@@ -25,6 +25,17 @@ wirelog floor and a validated wirelog ref (see
 - The visit needs wirelog 0.73.0 or newer. On an older runtime the
   package still imports (the minimum compatible runtime stays `0.52.0`)
   and the new methods raise `WirelogVersionError`.
+- `source_count`, `source_key_exists`, `source_validate` and
+  `lookup_symbol` on `EasySession` and `Session` wrap the rest of
+  wirelog's host source inspection (`wirelog_easy_source_count`,
+  `wirelog_session_source_count` and their siblings). They count host
+  source occurrences of a row, test first-column key presence, validate a
+  relation without reading rows, and look a symbol up without interning
+  it; inspecting never grows the intern table. `AsyncEasySession` and
+  `AsyncSession` gain these four plus `source_rows`. See
+  `examples/source_inspection.py` and the Source inspection semantics
+  page. These calls need wirelog 0.72.0 or newer and raise
+  `WirelogVersionError` on an older runtime. (#208)
 
 ### Changed
 - The current development pin for bundled and validated wirelog builds

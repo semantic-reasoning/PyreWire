@@ -43,7 +43,9 @@ fallback.
 ### Source-query statuses (not produced by `check()`)
 
 The host source visit calls (`EasySession.source_visit`,
-`Session.source_visit`, wirelog >= 0.73.0) return a
+`Session.source_visit`, wirelog >= 0.73.0) and the inspection calls
+(`source_count`, `source_key_exists`, `source_validate`, `lookup_symbol`,
+wirelog >= 0.72.0) return a
 `wirelog_source_query_status_t`, mirrored by
 [`SourceQueryStatus`][pyrewire._ffi._enums.SourceQueryStatus]. Its numbers
 overlap `wirelog_error_t` (4 is `BUSY` here but `MEMORY` there), so PyreWire
