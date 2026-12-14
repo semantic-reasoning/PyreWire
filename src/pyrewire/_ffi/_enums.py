@@ -146,6 +146,27 @@ class IRNodeType(IntEnum):
     COMPOUND_SIDE = 10
 
 
+class SourceQueryStatus(IntEnum):
+    """Mirrors `wirelog_source_query_status_t` from wirelog-types.h.
+
+    Returned by the host source inspection calls (wirelog >= 0.72.0; the
+    visit calls need >= 0.73.0). These values are a separate namespace
+    from `ErrorCode`: `4` is `BUSY` here but `MEMORY` there, so never
+    pass a source-query status to `error_string()` or `check()`.
+    """
+
+    OK = 0
+    INVALID_ARGUMENT = 1
+    UNKNOWN_RELATION = 2
+    UNSUPPORTED = 3
+    BUSY = 4
+    WORK_LIMIT = 5
+    OVERFLOW = 6
+    MEMORY = 7
+    INITIALIZATION_FAILED = 8
+    INTERNAL_ERROR = 9
+
+
 __all__ = [
     "ErrorCode",
     "TypedErrorCode",
@@ -157,4 +178,5 @@ __all__ = [
     "StrFn",
     "BackendKind",
     "IRNodeType",
+    "SourceQueryStatus",
 ]

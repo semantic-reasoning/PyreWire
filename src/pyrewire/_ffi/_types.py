@@ -202,6 +202,17 @@ OnTypedTupleFn = ctypes.CFUNCTYPE(
 )
 
 
+# `wirelog_source_row_fn` (wirelog >= 0.73.0). `lanes` is valid only for
+# the duration of the call; return true to receive the next row, false to
+# stop the visit. The callback must return normally.
+SourceRowFn = ctypes.CFUNCTYPE(
+    ctypes.c_bool,  # bool return
+    ctypes.POINTER(ctypes.c_int64),  # const int64_t *lanes
+    ctypes.c_uint32,  # uint32_t ncols
+    ctypes.c_void_p,  # void *user_data
+)
+
+
 # --- wirelog_io_adapter_t (ABI version 2) ----------------------------------
 #
 # The adapter struct stores function pointers using a fixed CFUNCTYPE
@@ -279,4 +290,5 @@ __all__ = [
     "OnTupleFn",
     "OnDeltaFn",
     "OnTypedTupleFn",
+    "SourceRowFn",
 ]
