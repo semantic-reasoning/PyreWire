@@ -53,7 +53,7 @@ release to publish; it is **not** tied to the wirelog change.
 ## Current development pin
 
 The current development branch builds and validates against wirelog
-`v0.72.0` at peeled SHA `a782f54cdc13fa36dafb98ec4c80901cf240d3fe`.
+`v0.73.0` at peeled SHA `ab4ca8f5c7110acd897b60bc9da16ea6faf911d3`.
 The minimum compatible runtime wirelog version remains `0.52.0`.
 
 ## Compatibility table

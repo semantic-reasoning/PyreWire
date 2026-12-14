@@ -8,6 +8,16 @@ wirelog floor and a validated wirelog ref (see
 
 ## [Unreleased]
 
+### Changed
+- The current development pin for bundled and validated wirelog builds
+  moves from `v0.72.0` to `v0.73.0` at peeled SHA
+  `ab4ca8f5c7110acd897b60bc9da16ea6faf911d3`.
+- The minimum compatible runtime wirelog version remains `0.52.0`.
+  wirelog 0.73.0 adds `wirelog_easy_source_visit` and
+  `wirelog_session_source_visit` relative to 0.72.0, removes no exports,
+  and keeps the library SONAME, so no PyreWire code stops supporting
+  `0.52.0`.
+
 ## [1.1.4] - 2026-11-25
 
 ### Changed
