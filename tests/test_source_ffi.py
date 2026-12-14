@@ -13,7 +13,7 @@ from pyrewire import wirelog_version
 from pyrewire._ffi import LIB
 from pyrewire._ffi import _source as source_ffi
 from pyrewire._ffi._enums import SourceQueryStatus
-from pyrewire._ffi._types import EasySessionHandle, SourceRowFn
+from pyrewire._ffi._types import EasySessionHandle, SessionHandle, SourceRowFn
 
 needs_visit = pytest.mark.skipif(
     not source_ffi.has_source_visit_api(),
@@ -174,3 +174,149 @@ def test_raw_nested_visit_is_busy(easy):
 
     assert _visit(easy, b"e", 2, 10, outer) == (SourceQueryStatus.OK, 1, True)
     assert inner == [(SourceQueryStatus.BUSY, 0, False)]
+
+
+# --- count / key / validate / lookup (#208) ---------------------------------
+
+needs_inspection = pytest.mark.skipif(
+    not source_ffi.has_source_inspection_api(),
+    reason="loaded libwirelog does not export the source inspection entry points",
+)
+
+
+def test_inspection_entry_points_named():
+    assert source_ffi.SOURCE_INSPECTION_ENTRY_POINTS == (
+        "wirelog_session_source_count",
+        "wirelog_session_source_key_exists",
+        "wirelog_session_source_validate",
+        "wirelog_session_lookup_symbol",
+        "wirelog_easy_source_count",
+        "wirelog_easy_source_key_exists",
+        "wirelog_easy_source_validate",
+        "wirelog_easy_lookup_symbol",
+    )
+
+
+def test_runtime_at_least_072_exports_inspection():
+    ver = _version_tuple()
+    if ver is None or ver < (0, 72, 0):
+        pytest.skip(f"runtime wirelog {wirelog_version()} predates 0.72.0")
+    assert source_ffi.has_source_inspection_api()
+
+
+def test_missing_inspection_symbol_reports_no_api(monkeypatch):
+    monkeypatch.setattr(
+        source_ffi,
+        "SOURCE_INSPECTION_ENTRY_POINTS",
+        ("wirelog_easy_source_count", "wirelog_no_such_symbol_208"),
+    )
+    assert not source_ffi.has_source_inspection_api()
+    # The visit family is judged on its own predicate.
+    assert source_ffi.has_source_visit_api() == all(
+        hasattr(LIB, n) for n in source_ffi.SOURCE_VISIT_ENTRY_POINTS
+    )
+    source_ffi._register()
+
+
+_INSPECTION_TAILS = {
+    "source_count": [
+        ctypes.c_char_p,
+        ctypes.POINTER(ctypes.c_int64),
+        ctypes.c_uint32,
+        ctypes.c_uint64,
+        ctypes.POINTER(ctypes.c_uint64),
+    ],
+    "source_key_exists": [
+        ctypes.c_char_p,
+        ctypes.c_int64,
+        ctypes.c_uint64,
+        ctypes.POINTER(ctypes.c_bool),
+    ],
+    "source_validate": [ctypes.c_char_p, ctypes.c_uint32],
+    "lookup_symbol": [
+        ctypes.c_char_p,
+        ctypes.POINTER(ctypes.c_int64),
+        ctypes.POINTER(ctypes.c_bool),
+    ],
+}
+
+
+@needs_inspection
+@pytest.mark.parametrize("name", source_ffi.SOURCE_INSPECTION_ENTRY_POINTS)
+def test_inspection_signatures_attached(name):
+    fn = getattr(LIB, name)
+    assert fn.restype is ctypes.c_int
+    handle = SessionHandle if name.startswith("wirelog_session_") else EasySessionHandle
+    suffix = name.removeprefix("wirelog_session_").removeprefix("wirelog_easy_")
+    assert fn.argtypes == [handle, *_INSPECTION_TAILS[suffix]]
+
+
+def _count(h, relation, lanes, max_rows=100, ncols=None):
+    arr = (ctypes.c_int64 * max(len(lanes), 1))(*lanes)
+    out = ctypes.c_uint64(99)
+    rc = LIB.wirelog_easy_source_count(
+        h, relation, arr, len(lanes) if ncols is None else ncols, max_rows, ctypes.byref(out)
+    )
+    return rc, out.value
+
+
+def _key(h, relation, key, max_rows=100):
+    out = ctypes.c_bool(True)
+    rc = LIB.wirelog_easy_source_key_exists(h, relation, key, max_rows, ctypes.byref(out))
+    return rc, out.value
+
+
+def _lookup(fn, h, text):
+    out_id = ctypes.c_int64(99)
+    found = ctypes.c_bool(True)
+    rc = fn(h, text, ctypes.byref(out_id), ctypes.byref(found))
+    return rc, out_id.value, found.value
+
+
+@needs_inspection
+def test_raw_easy_count_key_validate(easy):
+    _insert(easy, 1, 2)
+    _insert(easy, 1, 2)
+    _insert(easy, 3, 4)
+    assert _count(easy, b"e", [1, 2]) == (SourceQueryStatus.OK, 2)
+    assert _count(easy, b"e", [9, 9]) == (SourceQueryStatus.OK, 0)
+    assert _count(easy, b"e", [1, 2], max_rows=1) == (SourceQueryStatus.WORK_LIMIT, 0)
+    assert _count(easy, b"e", [1, 2], ncols=0)[0] == SourceQueryStatus.INVALID_ARGUMENT
+    assert _count(easy, b"e", [1])[0] == SourceQueryStatus.INVALID_ARGUMENT
+    assert _key(easy, b"e", 3) == (SourceQueryStatus.OK, True)
+    assert _key(easy, b"e", 7) == (SourceQueryStatus.OK, False)
+    assert _key(easy, b"nope", 7) == (SourceQueryStatus.UNKNOWN_RELATION, False)
+    assert LIB.wirelog_easy_source_validate(easy, b"e", 2) == SourceQueryStatus.OK
+    assert LIB.wirelog_easy_source_validate(easy, b"e", 0) == SourceQueryStatus.INVALID_ARGUMENT
+    assert LIB.wirelog_easy_source_validate(easy, b"g", 1) == SourceQueryStatus.UNSUPPORTED
+
+
+@needs_inspection
+def test_raw_easy_lookup_does_not_intern(easy):
+    miss = _lookup(LIB.wirelog_easy_lookup_symbol, easy, b"ghost-208")
+    assert miss == (SourceQueryStatus.OK, -1, False)
+    assert _lookup(LIB.wirelog_easy_lookup_symbol, easy, b"ghost-208") == miss
+    sid = LIB.wirelog_easy_intern(easy, b"ghost-208")
+    assert _lookup(LIB.wirelog_easy_lookup_symbol, easy, b"ghost-208") == (
+        SourceQueryStatus.OK,
+        sid,
+        True,
+    )
+
+
+@needs_inspection
+def test_raw_session_lookup_reads_program_intern():
+    from pyrewire import Program, Session
+
+    with Program.from_string('.decl s(a: symbol)\ns("inline").\n') as prog, Session(prog) as sess:
+        rc, sid, found = _lookup(LIB.wirelog_session_lookup_symbol, sess._handle, b"inline")
+        assert (rc, found) == (SourceQueryStatus.OK, True)
+        assert sid >= 0
+        assert _lookup(LIB.wirelog_session_lookup_symbol, sess._handle, b"ghost-208") == (
+            SourceQueryStatus.OK,
+            -1,
+            False,
+        )
+        assert LIB.wirelog_session_source_validate(sess._handle, b"s", 1) == (
+            SourceQueryStatus.UNSUPPORTED
+        )
