@@ -8,6 +8,24 @@ wirelog floor and a validated wirelog ref (see
 
 ## [Unreleased]
 
+### Added
+- `EasySession.source_visit` / `Session.source_visit` and their
+  `source_rows` counterparts wrap wirelog's host source visit
+  (`wirelog_easy_source_visit` / `wirelog_session_source_visit`). They
+  pass the rows the host inserted into a relation and has not removed,
+  never rows derived by rules, to a Python callback without evaluating;
+  `max_rows` is required, and returning `False` from the callback stops
+  the visit. New public names: `SourceVisitResult`, `SourceQueryStatus`,
+  and the `SourceQueryError` hierarchy (`SourceQueryUnknownRelationError`,
+  `SourceQueryUnsupportedError`, `SourceQueryBusyError`,
+  `SourceQueryWorkLimitError`). Mutating, evaluating or closing a session
+  from inside its own visit callback raises `SourceQueryBusyError` before
+  reaching the C library, where closing would abort the process. See
+  `examples/source_visit.py` and the Source visit semantics page. (#205)
+- The visit needs wirelog 0.73.0 or newer. On an older runtime the
+  package still imports (the minimum compatible runtime stays `0.52.0`)
+  and the new methods raise `WirelogVersionError`.
+
 ### Changed
 - The current development pin for bundled and validated wirelog builds
   moves from `v0.72.0` to `v0.73.0` at peeled SHA

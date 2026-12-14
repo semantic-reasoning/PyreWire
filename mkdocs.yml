@@ -60,6 +60,7 @@ nav:
       - Step vs snapshot: semantics/step-vs-snapshot.md
       - Compounds: semantics/compounds.md
       - Threading: semantics/threading.md
+      - Source visit: semantics/source-visit.md
   - Reference:
       - Sessions: reference/sessions.md
       - Async sessions: reference/async.md

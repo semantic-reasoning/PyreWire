@@ -93,6 +93,25 @@ def test_unreleased_section_documents_wirelog_pin():
     assert "minimum compatible runtime wirelog version remains `0.52.0`" in section
 
 
+def test_unreleased_section_documents_source_visit():
+    changelog = (_repo_root() / "CHANGELOG.md").read_text(encoding="utf-8")
+    section = _section(changelog, "Unreleased")
+
+    assert section.index("### Added") < section.index("### Changed")
+    added = section.split("### Added", 1)[1].split("### Changed", 1)[0]
+    for required in (
+        "source_visit",
+        "source_rows",
+        "SourceVisitResult",
+        "SourceQueryStatus",
+        "SourceQueryError",
+        "0.73.0",
+        "WirelogVersionError",
+        "examples/source_visit.py",
+    ):
+        assert required in added, required
+
+
 def test_114_release_notes_include_engine_refresh():
     changelog = (_repo_root() / "CHANGELOG.md").read_text(encoding="utf-8")
     section = _section(changelog, "1.1.4")

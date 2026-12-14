@@ -91,3 +91,20 @@ async def main() -> None:
 
 asyncio.run(main())
 ```
+
+## Source visit callbacks
+
+`source_visit` (wirelog >= 0.73.0) runs its callback on the calling
+thread and holds the session lock for the whole visit:
+
+- Other threads that use the same session block until the visit
+  returns, so a callback that waits on such a thread deadlocks.
+- From inside the callback, every mutating, evaluating or closing method
+  of the same session raises `SourceQueryBusyError`.
+- With `lock=False`, calls from other threads during a visit raise
+  `SourceQueryBusyError` as a best-effort check; a race on `close()` can
+  still abort the process in C.
+- Closing a `Session`'s borrowed `Program` inside the callback is a
+  use-after-free.
+
+See [Source visit](source-visit.md) for the full contract.
