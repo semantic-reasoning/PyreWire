@@ -9,33 +9,52 @@ and an explicit program-borrow guarantee.
 Delta-mode machinery (`step` / `deltas` / `set_delta_callback`) on
 `EasySession` is added in #10; query-mode `snapshot` lands in #11;
 `make_compound` (advanced) in #23.
+
+`source_visit` / `source_rows` (#205) wrap wirelog's host source visit
+(wirelog >= 0.73.0) on both classes. While a visit callback runs, wirelog
+reserves the session; every mutating or evaluating method here calls
+`_refuse_during_source_visit` first so a same-thread re-entry (which the
+reentrant session lock would let through) never reaches the C call that
+would refuse it or, for close, abort the process.
 """
 
 from __future__ import annotations
 
 import ctypes
+import operator
 import threading
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
 from ._core.callbacks import CallbackHandle
 from ._core.errors import (
     ExecError,
+    SourceQueryBusyError,
     TypedRowError,
     WirelogInternError,
     WirelogModeError,
     WirelogVersionError,
     check,
+    raise_for_source_status,
 )
 from ._core.intern import InternTable
 from ._core.lanes import LaneInput, LaneValue, encode_lane
 from ._ffi import LIB
 from ._ffi import _advanced as _advanced_ffi  # noqa: F401  -- registers argtypes
 from ._ffi import _easy as _easy_ffi  # noqa: F401  -- registers argtypes
+from ._ffi import _source as _source_ffi  # noqa: F401  -- registers argtypes
 from ._ffi._advanced import has_typed_row_api
-from ._ffi._enums import BackendKind, ColumnType, CompoundKind, TypedErrorCode
+from ._ffi._enums import (
+    BackendKind,
+    ColumnType,
+    CompoundKind,
+    SourceQueryStatus,
+    TypedErrorCode,
+)
+from ._ffi._source import has_source_visit_api
 from ._ffi._types import (
     EASY_OPEN_OPTS_SIZE,
     TYPED_ERROR_MESSAGE_CAPACITY,
@@ -118,6 +137,139 @@ def _make_compound_call(
     return int(out.value)
 
 
+@dataclass(frozen=True, slots=True)
+class SourceVisitResult:
+    """Outcome of a successful `source_visit` call.
+
+    Attributes:
+        visited: Number of times the callback was called.
+        complete: True when every host source row was passed to the
+            callback; False when the callback stopped the visit by
+            returning ``False``.
+    """
+
+    visited: int
+    complete: bool
+
+
+_UINT64_MAX = 2**64 - 1
+
+SourceRowVisitor = Callable[[tuple[object, ...]], object]
+
+
+def _validate_max_rows(max_rows: object) -> int:
+    """Return `max_rows` as an int in ``0 .. 2**64 - 1``.
+
+    ``bool`` is rejected even though it is an ``int`` subclass, because
+    ``max_rows=True`` is almost certainly a mistake.
+    """
+    if isinstance(max_rows, bool):
+        raise TypeError("max_rows must be an int, not bool")
+    try:
+        bound = operator.index(max_rows)  # type: ignore[arg-type]
+    except TypeError:
+        raise TypeError(f"max_rows must be an int, not {type(max_rows).__name__}") from None
+    if not 0 <= bound <= _UINT64_MAX:
+        raise ValueError(f"max_rows must be between 0 and 2**64 - 1, got {bound}")
+    return int(bound)
+
+
+def _encode_relation(relation: str) -> bytes:
+    """Encode a relation name for C, refusing embedded NUL bytes.
+
+    C would read ``"e\x00x"`` as ``"e"`` and silently visit another
+    relation.
+    """
+    if "\x00" in relation:
+        raise ValueError(f"relation name contains a NUL character: {relation!r}")
+    return relation.encode("utf-8")
+
+
+def _require_source_visit_api(method: str) -> None:
+    if not has_source_visit_api():
+        raise WirelogVersionError(
+            f"{method} requires libwirelog with the source visit entry points "
+            f"(wirelog >= 0.73.0); the loaded engine does not export them. The "
+            f"loader floor still admits 0.52.0, so a source install against an "
+            f"older system libwirelog reaches this."
+        )
+
+
+def _refuse_during_source_visit(session: Any, op: str) -> None:
+    """Raise `SourceQueryBusyError` if `op` would re-enter a running visit.
+
+    Same thread: always refused, because the session lock is reentrant.
+    Another thread: refused only when the session has no lock
+    (``lock=False``), as a best-effort check; with the lock, that thread
+    simply waits for the visit to finish.
+    """
+    owner = session._source_visit_owner
+    if owner is None:
+        return
+    if owner == threading.get_ident() or session._lock is None:
+        relation = session._source_visit_relation or ""
+        raise SourceQueryBusyError(
+            f"{type(session).__name__}.{op} is not allowed while a source visit "
+            f"of {relation!r} is running on this session; wirelog reserves the "
+            f"session until the visit returns (closing it there would abort the "
+            f"process). Call it after source_visit returns.",
+            status=SourceQueryStatus.BUSY,
+            relation=relation,
+            visited=0,
+            max_rows=None,
+        )
+
+
+def _run_source_visit(
+    session: Any,
+    c_fn: Any,
+    relation: str,
+    relation_b: bytes,
+    ncols: int,
+    max_rows: int,
+    decode: Callable[[tuple[int, ...]], tuple[object, ...]],
+    visit: SourceRowVisitor,
+) -> SourceVisitResult:
+    """Shared core of `source_visit` for both session classes.
+
+    The user callback gets the decoded row; only a result that ``is
+    False`` stops the visit. A callback exception stops the visit and is
+    re-raised here after C returns, ahead of the status.
+    """
+
+    def row_fn(ids: tuple[int, ...]) -> bool:
+        return visit(decode(ids)) is not False
+
+    cb = CallbackHandle("source_row", row_fn)
+    visited = ctypes.c_uint64(0)
+    complete = ctypes.c_bool(False)
+    try:
+        with session._serialize():
+            session._source_visit_owner = threading.get_ident()
+            session._source_visit_relation = relation
+            try:
+                status = c_fn(
+                    session._handle,
+                    relation_b,
+                    ctypes.c_uint32(ncols),
+                    ctypes.c_uint64(max_rows),
+                    cb.fn,
+                    cb.user_data,
+                    ctypes.byref(visited),
+                    ctypes.byref(complete),
+                )
+            finally:
+                session._source_visit_owner = None
+                session._source_visit_relation = None
+        cb.drain()
+    finally:
+        cb.close()
+    raise_for_source_status(
+        int(status), relation=relation, visited=int(visited.value), max_rows=max_rows
+    )
+    return SourceVisitResult(visited=int(visited.value), complete=bool(complete.value))
+
+
 class _NullCM:
     """Context manager that does nothing — used when the session was
     constructed with `lock=False`."""
@@ -169,6 +321,9 @@ class EasySession(AbstractContextManager["EasySession"]):
         self._lock: threading.RLock | None = threading.RLock() if lock else None
         self._closed: bool = False
         self._mode: _Mode = _Mode.UNSET
+        # Thread running a source visit on this session, and its relation (#205).
+        self._source_visit_owner: int | None = None
+        self._source_visit_relation: str | None = None
         self._intern = InternTable(self._intern_raw)
         self._compounds: list[Compound] = []
 
@@ -262,6 +417,7 @@ class EasySession(AbstractContextManager["EasySession"]):
         """Insert `row` only if it is not already in `relation` from
         inline facts. Returns True if a new row was inserted, False if
         it was a duplicate that was skipped."""
+        _refuse_during_source_visit(self, "insert_with_dedupe")
         existing = {tuple(r) for r in self.preview_inline_facts(relation)}
         if tuple(row) in existing:
             return False
@@ -272,6 +428,7 @@ class EasySession(AbstractContextManager["EasySession"]):
 
     def insert(self, relation: str, row: Row) -> None:
         """Insert one row. Each `str` element is auto-interned."""
+        _refuse_during_source_visit(self, "insert")
         ids = self._row_to_int64(row)
         arr = (ctypes.c_int64 * len(ids))(*ids)
         relation_b = relation.encode("utf-8")
@@ -287,6 +444,7 @@ class EasySession(AbstractContextManager["EasySession"]):
 
     def remove(self, relation: str, row: Row) -> None:
         """Retract one row (z-set multiplicity decrement by 1)."""
+        _refuse_during_source_visit(self, "remove")
         ids = self._row_to_int64(row)
         arr = (ctypes.c_int64 * len(ids))(*ids)
         relation_b = relation.encode("utf-8")
@@ -299,6 +457,99 @@ class EasySession(AbstractContextManager["EasySession"]):
             )
         check(rc)
         self._pending_easy_inputs.append((relation_b, arr))
+
+    # --- host source visit (#205) ------------------------------------------
+
+    def source_visit(
+        self,
+        relation: str,
+        visit: SourceRowVisitor,
+        *,
+        max_rows: int,
+    ) -> SourceVisitResult:
+        """Pass every host source row of `relation` to `visit`.
+
+        Host source rows are the rows inserted with `insert` /
+        `insert_sym` and not removed: for a rule head, only the rows the
+        host put there, never rows derived by rules. Nothing is
+        evaluated and no session mode is committed. Rows arrive in an
+        unspecified order; a row inserted twice is visited twice. Before
+        the session is first built (insert, remove, step, ...), a
+        supported relation visits no rows.
+
+        `visit` receives the decoded row (``STRING`` columns as ``str``
+        via the session's intern table) and runs on the calling thread
+        while the session is reserved. Returning ``False`` stops the
+        visit; any other value, ``None`` included, continues. Inside
+        `visit`, `intern` and pure-Python helpers work, but every
+        mutating, evaluating or closing method of this session raises
+        `SourceQueryBusyError`. An exception raised by `visit` stops the
+        visit and propagates from this call.
+
+        Args:
+            relation: A user-declared relation whose columns are all
+                ``int64`` or ``symbol``/``string``.
+            visit: Row callback.
+            max_rows: Maximum number of rows to visit (required; no
+                default). ``0`` only succeeds on an empty relation.
+
+        Returns:
+            How many rows were visited and whether the visit completed.
+
+        Raises:
+            SourceQueryWorkLimitError: More than `max_rows` rows exist;
+                ``exc.visited`` callbacks already ran.
+            SourceQueryUnsupportedError: Unsupported column types,
+                inline facts for the relation, or session state.
+            SourceQueryUnknownRelationError: Undeclared, private or
+                engine-generated relation.
+            SourceQueryBusyError: Called from inside a visit callback.
+            SourceQueryError: Any other non-OK status.
+            WirelogVersionError: libwirelog is older than 0.73.0.
+            ExecError: The session is closed, or its schema view is
+                unavailable.
+        """
+        _refuse_during_source_visit(self, "source_visit")
+        bound = _validate_max_rows(max_rows)
+        relation_b = _encode_relation(relation)
+        if self._closed:
+            raise ExecError("session is closed")
+        _require_source_visit_api("EasySession.source_visit")
+        if self._schema_program is None:
+            raise ExecError(
+                f"schema unavailable for this session; cannot size a source visit "
+                f"of {relation!r}"
+            )
+        schema = self._schema_program.schema(relation)
+        # An undeclared name still goes to C, which answers
+        # UNKNOWN_RELATION before it checks the width.
+        ncols = len(schema.columns) if schema is not None else 1
+
+        def decode(ids: tuple[int, ...]) -> tuple[object, ...]:
+            return self._decode_row(relation, ids)
+
+        return _run_source_visit(
+            self,
+            LIB.wirelog_easy_source_visit,
+            relation,
+            relation_b,
+            ncols,
+            bound,
+            decode,
+            visit,
+        )
+
+    def source_rows(self, relation: str, *, max_rows: int) -> list[tuple[object, ...]]:
+        """Return every host source row of `relation`, decoded.
+
+        Collects `source_visit`; see it for what counts as a source row.
+        Raises `SourceQueryWorkLimitError` (and returns nothing partial)
+        if the relation holds more than `max_rows` source rows.
+        """
+        _refuse_during_source_visit(self, "source_rows")
+        rows: list[tuple[object, ...]] = []
+        self.source_visit(relation, rows.append, max_rows=max_rows)
+        return rows
 
     # --- variadic *_sym wrappers (#44) -------------------------------------
     #
@@ -331,6 +582,7 @@ class EasySession(AbstractContextManager["EasySession"]):
         a missing reverse-intern. Use
         :func:`pyrewire.helpers.make_safe_print_delta` instead.
         """
+        _refuse_during_source_visit(self, "set_delta_callback")
         if fn is not None:
             from .helpers import is_wirelog_print_delta
 
@@ -366,6 +618,7 @@ class EasySession(AbstractContextManager["EasySession"]):
         `InternTable` and numeric/bool/float columns decoded by the
         per-relation schema cache. Commits the session to INCREMENTAL
         mode."""
+        _refuse_during_source_visit(self, "step")
         self._require_mode(_Mode.INCREMENTAL)
         if self._delta_cb is None:
             self._delta_cb = CallbackHandle("delta")
@@ -391,6 +644,7 @@ class EasySession(AbstractContextManager["EasySession"]):
     def snapshot(self, relation: str) -> list[tuple[object, ...]]:
         """Forward every IDB tuple of `relation` via a one-shot
         callback. Commits the session to QUERY mode."""
+        _refuse_during_source_visit(self, "snapshot")
         self._require_mode(_Mode.QUERY)
         cb = CallbackHandle("tuple")
         try:
@@ -446,10 +700,12 @@ class EasySession(AbstractContextManager["EasySession"]):
 
         Caps at 16 symbols per call (wirelog header constraint).
         """
+        _refuse_during_source_visit(self, "insert_sym")
         self._sym_call(LIB.wirelog_easy_insert_sym, relation, symbols)
 
     def remove_sym(self, relation: str, *symbols: str) -> None:
         """Retract one row by inline symbols (z-set decrement)."""
+        _refuse_during_source_visit(self, "remove_sym")
         self._sym_call(LIB.wirelog_easy_remove_sym, relation, symbols)
 
     def _sym_call(self, fn: Any, relation: str, symbols: tuple[str, ...]) -> None:
@@ -501,6 +757,7 @@ class EasySession(AbstractContextManager["EasySession"]):
     def make_compound(self, functor: str, args: Sequence[CompoundArg]) -> Compound:
         """Allocate a session-local compound. The returned `Compound`
         becomes invalid when this session is closed."""
+        _refuse_during_source_visit(self, "make_compound")
         h = _make_compound_call(
             LIB.wirelog_easy_make_compound,
             self._handle,
@@ -518,6 +775,7 @@ class EasySession(AbstractContextManager["EasySession"]):
         """Idempotently free the underlying wirelog handle."""
         if self._closed:
             return
+        _refuse_during_source_visit(self, "close")
         with self._lock if self._lock is not None else _NullCM():
             for c in self._compounds:
                 c.invalidate()
@@ -1238,4 +1496,4 @@ class Session(AbstractContextManager["Session"]):
             )
 
 
-__all__ = ["EasySession", "Session"]
+__all__ = ["EasySession", "Session", "SourceVisitResult"]

@@ -64,7 +64,7 @@ from pyrewire.io_adapter import (
 )
 from pyrewire.ir import IRNode
 from pyrewire.program import Column, Program, Schema, Stratum
-from pyrewire.session import EasySession, Session
+from pyrewire.session import EasySession, Session, SourceVisitResult
 
 __all__ = [
     "__version__",
@@ -74,6 +74,7 @@ __all__ = [
     "Stratum",
     "EasySession",
     "Session",
+    "SourceVisitResult",
     "IRNode",
     "IRNodeType",
     "BatchProgram",
