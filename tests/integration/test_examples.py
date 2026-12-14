@@ -188,3 +188,27 @@ def test_step_example_returns_nonempty_relation(
         f"{module_name}.run()[{expected_key!r}] returned only "
         f"{len(rows)} rows; expected at least {min_rows}"
     )
+
+
+def test_source_visit_example_separates_host_source_from_model() -> None:
+    """`examples/source_visit.py` (#205) needs wirelog >= 0.73.0.
+
+    Gated on the exported symbols rather than the version string, so a
+    dev-suffixed engine still runs it.
+    """
+    from pyrewire._ffi._source import has_source_visit_api
+
+    if not has_source_visit_api():
+        pytest.skip("source visit needs wirelog 0.73.0 or newer")
+
+    mod = _import_example("source_visit")
+    out = mod.run()
+    # Host source of the rule head: only the row the host inserted.
+    assert out["host_reach"] == [("x", "y")]
+    # The model also holds rows the rules derived.
+    assert {("a", "b"), ("b", "c"), ("a", "c"), ("x", "y")} <= set(out["derived_reach"])
+    assert set(out["edge_rows"]) == {("a", "b"), ("b", "c"), ("c", "d"), ("d", "e")}
+    assert out["first_match"] in {("b", "c"), ("c", "d"), ("d", "e")}
+    assert out["early_stop_complete"] is False
+    assert out["work_limit_visited"] == 2
+    assert out["refused_mutation"] == "SourceQueryBusyError"
