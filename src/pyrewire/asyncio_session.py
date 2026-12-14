@@ -29,10 +29,12 @@ from .batch import BatchProgram, Result
 from .program import Program
 from .session import EasySession, Session
 
-# `EasySession.step` / `snapshot` (#10/#11) and the related delta-mode
-# helpers are not yet on the synchronous class — they ship with
-# upstream wirelog#852. AsyncEasySession exposes only the methods that
-# exist today; the missing ones will be mirrored when #10/#11 land.
+# The proxies mirror a subset of the synchronous classes; `step` /
+# `snapshot` on AsyncEasySession and the callback-taking methods
+# (`source_visit`, delta callbacks) are not mirrored. The host source
+# inspection calls (#208) are: `source_rows`, `source_count`,
+# `source_key_exists`, `source_validate` and `lookup_symbol` run on the
+# worker thread like every other call.
 
 
 class _AsyncProxyBase:
@@ -61,7 +63,9 @@ class AsyncEasySession(_AsyncProxyBase):
     """Async proxy around `EasySession`. Use as `async with`.
 
     Currently exposes `intern` / `insert` / `remove` / `insert_sym` /
-    `remove_sym` / `preview_inline_facts` / `insert_with_dedupe`.
+    `remove_sym` / `preview_inline_facts` / `insert_with_dedupe`, and
+    the host source calls `source_rows` / `source_count` /
+    `source_key_exists` / `source_validate` / `lookup_symbol` (#208).
     `step` / `snapshot` will be added in lockstep with the synchronous
     `EasySession` methods (#10 / #11).
     """
@@ -112,6 +116,32 @@ class AsyncEasySession(_AsyncProxyBase):
 
     async def insert_with_dedupe(self, relation: str, row: Sequence[Any]) -> bool:
         return bool(await self._call(self._need_inner().insert_with_dedupe, relation, row))
+
+    async def source_rows(self, relation: str, *, max_rows: int) -> list[tuple[object, ...]]:
+        """Async `EasySession.source_rows`."""
+        rows = await self._call(self._need_inner().source_rows, relation, max_rows=max_rows)
+        return list(rows)
+
+    async def source_count(self, relation: str, row: Sequence[object], *, max_rows: int) -> int:
+        """Async `EasySession.source_count`."""
+        return int(
+            await self._call(self._need_inner().source_count, relation, row, max_rows=max_rows)
+        )
+
+    async def source_key_exists(self, relation: str, key: object, *, max_rows: int) -> bool:
+        """Async `EasySession.source_key_exists`."""
+        return bool(
+            await self._call(self._need_inner().source_key_exists, relation, key, max_rows=max_rows)
+        )
+
+    async def source_validate(self, relation: str, ncols: int | None = None) -> None:
+        """Async `EasySession.source_validate`."""
+        await self._call(self._need_inner().source_validate, relation, ncols)
+
+    async def lookup_symbol(self, text: str) -> int | None:
+        """Async `EasySession.lookup_symbol`."""
+        found = await self._call(self._need_inner().lookup_symbol, text)
+        return None if found is None else int(found)
 
 
 class AsyncSession(_AsyncProxyBase):
@@ -166,6 +196,32 @@ class AsyncSession(_AsyncProxyBase):
     async def preview_inline_facts(self, relation: str) -> list[tuple[Any, ...]]:
         rows = await self._call(self._need_inner().preview_inline_facts, relation)
         return list(rows)
+
+    async def source_rows(self, relation: str, *, max_rows: int) -> list[tuple[object, ...]]:
+        """Async `Session.source_rows`."""
+        rows = await self._call(self._need_inner().source_rows, relation, max_rows=max_rows)
+        return list(rows)
+
+    async def source_count(self, relation: str, row: Sequence[object], *, max_rows: int) -> int:
+        """Async `Session.source_count`."""
+        return int(
+            await self._call(self._need_inner().source_count, relation, row, max_rows=max_rows)
+        )
+
+    async def source_key_exists(self, relation: str, key: object, *, max_rows: int) -> bool:
+        """Async `Session.source_key_exists`."""
+        return bool(
+            await self._call(self._need_inner().source_key_exists, relation, key, max_rows=max_rows)
+        )
+
+    async def source_validate(self, relation: str, ncols: int | None = None) -> None:
+        """Async `Session.source_validate`."""
+        await self._call(self._need_inner().source_validate, relation, ncols)
+
+    async def lookup_symbol(self, text: str) -> int | None:
+        """Async `Session.lookup_symbol`."""
+        found = await self._call(self._need_inner().lookup_symbol, text)
+        return None if found is None else int(found)
 
 
 class AsyncBatchProgram(_AsyncProxyBase):
