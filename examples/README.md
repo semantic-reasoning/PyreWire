@@ -22,3 +22,4 @@ test under `tests/integration/test_examples.py`.
 | `14_arithmetic_operations.py` | wirelog 14 | Arithmetic expressions in a rule head, and the `min` / `max` / `average` / `count` aggregates over a `float` column (needs wirelog >= 0.60.0) |
 | `csv_adapter_reachability.py` | PyreWire IO adapter | Supplies `.input` facts through `register_adapter` and `load_input_files()` |
 | `retraction_basics.py` | wirelog 09 | Symmetric retraction through `step()` |
+| `source_visit.py` | PyreWire (wirelog 0.73.0 source visit) | `source_visit` / `source_rows`: host source rows vs the derived model, early stop, the required `max_rows` bound and `SourceQueryWorkLimitError`, symbol decoding, and why the session refuses mutation from inside the callback (needs wirelog >= 0.73.0) |
