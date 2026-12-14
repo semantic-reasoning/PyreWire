@@ -24,7 +24,8 @@ from pyrewire import (
 )
 from pyrewire._ffi import LIB
 from pyrewire._ffi._source import has_source_inspection_api, has_source_visit_api
-from pyrewire.session import EasySession, _Mode
+from pyrewire.program import Program
+from pyrewire.session import EasySession, Session, _Mode
 
 pytestmark = pytest.mark.skipif(
     not has_source_inspection_api(),
@@ -419,3 +420,191 @@ def test_inspection_inside_visit_is_refused(easy, name):
     assert name in str(caught[0])
     # Usable again once the visit returned.
     _EASY_CALLS[name](easy)
+
+
+# --- advanced Session -------------------------------------------------------
+
+ADV_SRC = """\
+.decl n(a: symbol)
+n("alice").
+n("bob").
+.decl e(a: symbol, b: int64)
+.decl num(a: int64, b: int64)
+.decl out(a: int64, b: int64)
+out(X, Y) :- num(X, Y).
+.decl __hidden(a: int64)
+"""
+
+
+@pytest.fixture
+def adv():
+    prog = Program.from_string(ADV_SRC)
+    s = Session(prog)
+    yield s
+    s.close()
+    prog.close()
+
+
+def _id(session, text):
+    ids = {row[0] for row in session.program.facts_raw("n")}
+    sid = session.lookup_symbol(text)
+    assert sid in ids
+    return sid
+
+
+def test_session_count_ints(adv):
+    adv.insert("num", [[1, 2], [3, 4], [1, 2]])
+    assert adv.source_count("num", [1, 2], max_rows=BIG) == 2
+    assert adv.source_count("num", [9, 9], max_rows=BIG) == 0
+    adv.remove("num", [[1, 2]])
+    assert adv.source_count("num", [1, 2], max_rows=BIG) == 1
+
+
+def test_session_count_ignores_derived_rows(adv):
+    adv.insert("num", [[1, 2]])
+    derived = {row for rel, row, diff in adv.step() if rel == "out" and diff > 0}
+    assert (1, 2) in derived
+    assert adv.source_count("out", [1, 2], max_rows=BIG) == 0
+
+
+def test_session_lookup_reads_program_intern(adv):
+    assert _id(adv, "alice") != _id(adv, "bob")
+    assert adv.lookup_symbol("ghost") is None
+    assert adv.lookup_symbol("ghost") is None
+
+
+def test_session_str_and_id_probe_alike(adv):
+    alice = _id(adv, "alice")
+    adv.insert("e", [[alice, 7]])
+    assert adv.source_count("e", [alice, 7], max_rows=BIG) == 1
+    assert adv.source_count("e", ["alice", 7], max_rows=BIG) == 1
+    assert adv.source_key_exists("e", "alice", max_rows=BIG) is True
+    assert adv.source_key_exists("e", alice, max_rows=BIG) is True
+    assert adv.source_key_exists("e", "bob", max_rows=BIG) is False
+
+
+def test_session_unknown_symbol_is_absent(adv):
+    alice = _id(adv, "alice")
+    adv.insert("e", [[alice, 7]])
+    assert adv.source_count("e", ["ghost", 7], max_rows=BIG) == 0
+    assert adv.source_key_exists("e", "ghost", max_rows=BIG) is False
+    assert adv.lookup_symbol("ghost") is None
+    with pytest.raises(SourceQueryError) as info:
+        adv.source_count("e", ["ghost"], max_rows=BIG)
+    assert info.value.status == SourceQueryStatus.INVALID_ARGUMENT
+    with pytest.raises(SourceQueryUnknownRelationError):
+        adv.source_key_exists("nope", "ghost", max_rows=BIG)
+    with pytest.raises(SourceQueryUnsupportedError):
+        adv.source_count("n", ["ghost"], max_rows=BIG)
+
+
+def test_session_uninterned_id_is_invalid(adv):
+    with pytest.raises(SourceQueryError) as info:
+        adv.source_count("e", [99_999, 7], max_rows=BIG)
+    assert info.value.status == SourceQueryStatus.INVALID_ARGUMENT
+
+
+def test_session_numpy_ints_are_accepted(adv):
+    np = pytest.importorskip("numpy")
+    adv.insert("num", [[1, 2]])
+    assert adv.source_count("num", [np.int64(1), np.int32(2)], max_rows=BIG) == 1
+    assert adv.source_key_exists("num", np.int64(1), max_rows=BIG) is True
+
+
+@pytest.mark.parametrize("bad", [1.5, None, b"x", object()])
+def test_session_rejects_non_int_values(adv, bad):
+    with pytest.raises(TypeError):
+        adv.source_count("num", [bad, 1], max_rows=BIG)
+    with pytest.raises(TypeError):
+        adv.source_key_exists("num", bad, max_rows=BIG)
+
+
+def test_session_validate(adv):
+    adv.source_validate("num")
+    adv.source_validate("e", 2)
+    with pytest.raises(SourceQueryError):
+        adv.source_validate("num", 1)
+    with pytest.raises(SourceQueryUnsupportedError):
+        adv.source_validate("n")
+    with pytest.raises(SourceQueryUnknownRelationError):
+        adv.source_validate("nope")
+    with pytest.raises(SourceQueryUnknownRelationError):
+        adv.source_validate("__hidden")
+
+
+def test_session_work_limit(adv):
+    adv.insert("num", [[i, i] for i in range(3)])
+    with pytest.raises(SourceQueryWorkLimitError):
+        adv.source_count("num", [0, 0], max_rows=2)
+    with pytest.raises(SourceQueryWorkLimitError):
+        adv.source_key_exists("num", 99, max_rows=2)
+    assert adv.source_key_exists("num", 0, max_rows=BIG) is True
+
+
+def test_session_inspection_commits_no_mode():
+    with Program.from_string(ADV_SRC) as prog, Session(prog) as s:
+        assert s.source_count("num", [1, 2], max_rows=BIG) == 0
+        s.source_validate("num")
+        assert s._mode is _Mode.UNSET
+
+
+def test_session_closed_and_version(adv, monkeypatch):
+    monkeypatch.setattr(session_mod, "has_source_inspection_api", lambda: False)
+    with pytest.raises(WirelogVersionError, match="0.72.0"):
+        adv.source_count("num", [1, 2], max_rows=BIG)
+    with pytest.raises(WirelogVersionError, match="Session.lookup_symbol"):
+        adv.lookup_symbol("a")
+    monkeypatch.undo()
+    adv.close()
+    with pytest.raises(ExecError, match="closed"):
+        adv.source_validate("num")
+    with pytest.raises(ExecError, match="closed"):
+        adv.lookup_symbol("a")
+
+
+@pytest.mark.parametrize("status", _STATUSES)
+def test_session_every_status_raises(adv, monkeypatch, status):
+    for name in (
+        "wirelog_session_source_count",
+        "wirelog_session_source_key_exists",
+        "wirelog_session_source_validate",
+        "wirelog_session_lookup_symbol",
+    ):
+        monkeypatch.setattr(LIB, name, lambda *a, _s=status: _s, raising=False)
+    calls = [
+        lambda: adv.source_count("num", [1, 2], max_rows=BIG),
+        lambda: adv.source_key_exists("num", 1, max_rows=BIG),
+        lambda: adv.source_validate("num"),
+        lambda: adv.lookup_symbol("a"),
+    ]
+    for call in calls:
+        with pytest.raises(SourceQueryError) as info:
+            call()
+        assert int(info.value.status) == status
+
+
+_ADV_CALLS = {
+    "source_count": lambda s: s.source_count("num", [1, 1], max_rows=BIG),
+    "source_key_exists": lambda s: s.source_key_exists("num", 1, max_rows=BIG),
+    "source_validate": lambda s: s.source_validate("num"),
+    "lookup_symbol": lambda s: s.lookup_symbol("alice"),
+}
+
+
+@needs_visit
+@pytest.mark.parametrize("name", sorted(_ADV_CALLS))
+def test_session_inspection_inside_visit_is_refused(adv, name):
+    adv.insert("num", [[1, 1]])
+    caught: list[BaseException] = []
+
+    def visit(_row):
+        try:
+            _ADV_CALLS[name](adv)
+        except BaseException as exc:  # noqa: BLE001 -- recorded for the assert
+            caught.append(exc)
+
+    adv.source_visit("num", visit, max_rows=BIG)
+    assert len(caught) == 1
+    assert isinstance(caught[0], SourceQueryBusyError)
+    assert f"Session.{name}" in str(caught[0])
+    _ADV_CALLS[name](adv)
