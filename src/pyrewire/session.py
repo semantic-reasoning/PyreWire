@@ -1902,6 +1902,154 @@ class Session(AbstractContextManager["Session"]):
         self.source_visit(relation, rows.append, max_rows=max_rows)
         return rows
 
+    # --- host source inspection (#208) ------------------------------------
+
+    _SOURCE_PREFIX = "wirelog_session_"
+
+    def _probe_lane(self, value: object) -> int | None:
+        """Encode one probe value: ``str`` is looked up, anything else
+        must be an integer (`operator.index`)."""
+        if isinstance(value, str):
+            return _source_lookup(self, value)
+        try:
+            lane = operator.index(value)  # type: ignore[arg-type]
+        except TypeError:
+            raise TypeError(
+                f"unsupported row value type: {type(value).__name__} "
+                f"(expected an int, or a str to look up)"
+            ) from None
+        return _check_int64(int(lane))
+
+    def _declared_width(self, relation: str) -> int:
+        schema = self._program.schema(relation)
+        # An undeclared name still goes to C, which answers
+        # UNKNOWN_RELATION before it checks the width.
+        return (len(schema.columns) if schema is not None else 0) or 1
+
+    def source_count(self, relation: str, row: Sequence[object], *, max_rows: int) -> int:
+        """Count the host source occurrences of `row` in `relation`.
+
+        Same contract as `EasySession.source_count`. Values are int64
+        lanes as `insert` takes them (``STRING`` columns as intern ids),
+        except that a ``str`` is looked up in the program's intern
+        table (shared by every session of the same `Program`) without
+        interning it; an id that is not interned is ``INVALID_ARGUMENT``.
+        A ``str`` on an ``int64`` column stands for its intern id, with
+        the caveat described in `EasySession.source_count`.
+
+        Args:
+            relation: A user-declared relation whose columns are all
+                ``int64`` or ``symbol``/``string``.
+            row: One value per declared column.
+            max_rows: Maximum number of source rows to examine
+                (required).
+
+        Returns:
+            The number of source occurrences equal to `row`.
+
+        Raises:
+            SourceQueryWorkLimitError: The source holds more than
+                `max_rows` rows.
+            SourceQueryUnsupportedError: Unsupported column types,
+                inline facts for the relation, or session state.
+            SourceQueryUnknownRelationError: Undeclared, private or
+                engine-generated relation.
+            SourceQueryBusyError: Called from inside a visit callback.
+            SourceQueryError: Any other non-OK status.
+            TypeError: `row` is a bare string, or holds a value that is
+                neither an int nor a ``str``.
+            ValueError: `row` is empty, or an int does not fit in int64.
+            WirelogVersionError: libwirelog is older than 0.72.0.
+            ExecError: The session is closed.
+        """
+        return _run_source_count(self, relation, row, max_rows, self._probe_lane)
+
+    def source_key_exists(self, relation: str, key: object, *, max_rows: int) -> bool:
+        """Report whether a host source row of `relation` has `key` first.
+
+        Same contract as `EasySession.source_key_exists`; `key` encodes
+        like a value of `source_count`.
+
+        Args:
+            relation: A user-declared relation whose columns are all
+                ``int64`` or ``symbol``/``string``.
+            key: Value of the first column.
+            max_rows: Maximum number of source rows to examine
+                (required).
+
+        Returns:
+            True when some source row has `key` in its first column.
+
+        Raises:
+            SourceQueryWorkLimitError: `max_rows` rows were examined
+                without a match and more remain.
+            SourceQueryUnsupportedError: Unsupported column types,
+                inline facts for the relation, or session state.
+            SourceQueryUnknownRelationError: Undeclared, private or
+                engine-generated relation.
+            SourceQueryBusyError: Called from inside a visit callback.
+            SourceQueryError: Any other non-OK status.
+            TypeError: `key` is neither an int nor a ``str``.
+            ValueError: An int `key` does not fit in int64.
+            WirelogVersionError: libwirelog is older than 0.72.0.
+            ExecError: The session is closed.
+        """
+        return _run_source_key_exists(
+            self,
+            relation,
+            key,
+            max_rows,
+            self._probe_lane,
+            lambda: self._declared_width(relation),
+        )
+
+    def source_validate(self, relation: str, ncols: int | None = None) -> None:
+        """Check that `relation` can be inspected at `ncols` columns.
+
+        Same contract as `EasySession.source_validate`.
+
+        Args:
+            relation: Relation name.
+            ncols: The width to check; defaults to the declared width.
+
+        Raises:
+            SourceQueryUnsupportedError: Unsupported column types,
+                inline facts for the relation, or session state.
+            SourceQueryUnknownRelationError: Undeclared, private or
+                engine-generated relation.
+            SourceQueryBusyError: Called from inside a visit callback.
+            SourceQueryError: Any other non-OK status.
+            TypeError: `ncols` is not an int.
+            ValueError: `ncols` is outside ``1 .. 2**32 - 1``.
+            WirelogVersionError: libwirelog is older than 0.72.0.
+            ExecError: The session is closed.
+        """
+        _run_source_validate(self, relation, ncols, lambda: self._declared_width(relation))
+
+    def lookup_symbol(self, text: str) -> int | None:
+        """Return the intern id of `text`, or None, without interning it.
+
+        Reads the program's intern table, which holds the symbols of
+        the program's inline facts and is shared by every session of
+        the same `Program`; `seed_intern` only fills a Python-side
+        decode cache and is not consulted. A `step` whose rules build
+        strings can intern new ones, so a miss holds only until then.
+
+        Args:
+            text: Symbol text.
+
+        Returns:
+            The id, or None when `text` is not interned.
+
+        Raises:
+            SourceQueryBusyError: Called from inside a visit callback.
+            TypeError: `text` is not a ``str``.
+            ValueError: `text` holds a NUL or cannot be encoded as UTF-8.
+            WirelogVersionError: libwirelog is older than 0.72.0.
+            ExecError: The session is closed.
+        """
+        return _run_lookup_symbol(self, text)
+
     # --- compounds ---------------------------------------------------------
 
     def make_compound(self, functor: str, args: Sequence[CompoundArg]) -> Compound:
