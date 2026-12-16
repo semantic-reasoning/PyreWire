@@ -16,7 +16,7 @@
         <link rel="prev" href="../threading/">
       
       
-        <link rel="next" href="../../reference/sessions/">
+        <link rel="next" href="../source-inspection/">
       
       
         
@@ -737,6 +737,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source-inspection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source inspection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1053,7 +1081,8 @@
 <p><code>EasySession.source_visit</code> and <code>Session.source_visit</code> (wirelog &gt;= 0.73.0)
 pass the <strong>host source</strong> of a relation to a Python callback, one row at a
 time, without evaluating anything. <code>source_rows</code> collects the same rows
-into a list.</p>
+into a list. For counts, key checks and symbol lookups without a
+callback, see <a href="../source-inspection/">Source inspection</a>.</p>
 <h2 id="host-source-vs-model">Host source vs model<a class="headerlink" href="#host-source-vs-model" title="Permanent link">&para;</a></h2>
 <p>The host source of a relation is the set of rows the host inserted with
 <code>insert</code> (or <code>insert_sym</code>, <code>insert_batch</code>, <code>insert_typed</code>) and has not

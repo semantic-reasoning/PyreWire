@@ -667,6 +667,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#source-inspection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source inspection
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -691,6 +702,34 @@
     
   
     Source visit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source-inspection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source inspection
   
 
     
@@ -1108,6 +1147,14 @@ thread and holds the session lock for the whole visit:</p>
   use-after-free.</li>
 </ul>
 <p>See <a href="../source-visit/">Source visit</a> for the full contract.</p>
+<h2 id="source-inspection">Source inspection<a class="headerlink" href="#source-inspection" title="Permanent link">&para;</a></h2>
+<p><code>source_count</code>, <code>source_key_exists</code>, <code>source_validate</code> and
+<code>lookup_symbol</code> (wirelog &gt;= 0.72.0) take the session lock for one call
+each. Proving a symbol absent needs two of them (<code>source_validate</code>, then
+<code>lookup_symbol</code>) with nothing interning in between; with <code>lock=False</code>,
+keep other threads off the session across both. Inside a visit callback
+on the same session, all four raise <code>SourceQueryBusyError</code>. See
+<a href="../source-inspection/">Source inspection</a>.</p>
 
 
 

@@ -611,6 +611,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../semantics/source-inspection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source inspection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1345,7 +1373,9 @@ fallback.</p>
 </ul>
 <h3 id="source-query-statuses-not-produced-by-check">Source-query statuses (not produced by <code>check()</code>)<a class="headerlink" href="#source-query-statuses-not-produced-by-check" title="Permanent link">&para;</a></h3>
 <p>The host source visit calls (<code>EasySession.source_visit</code>,
-<code>Session.source_visit</code>, wirelog &gt;= 0.73.0) return a
+<code>Session.source_visit</code>, wirelog &gt;= 0.73.0) and the inspection calls
+(<code>source_count</code>, <code>source_key_exists</code>, <code>source_validate</code>, <code>lookup_symbol</code>,
+wirelog &gt;= 0.72.0) return a
 <code>wirelog_source_query_status_t</code>, mirrored by
 <a class="autorefs autorefs-internal" title="pyrewire._ffi._enums.SourceQueryStatus" href="#pyrewire._ffi._enums.SourceQueryStatus"><code>SourceQueryStatus</code></a>. Its numbers
 overlap <code>wirelog_error_t</code> (4 is <code>BUSY</code> here but <code>MEMORY</code> there), so PyreWire
@@ -1434,19 +1464,19 @@ differ slightly from the table above (e.g. <code>OK</code> vs <code>ok</code>).<
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyrewire/_core/errors.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyrewire._core.errors.check--source--__codelineno-0-423">423</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.check--source--__codelineno-0-424">424</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.check--source--__codelineno-0-425">425</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.check--source--__codelineno-0-426">426</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.check--source--__codelineno-0-427">427</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.check--source--__codelineno-0-428">428</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.check--source--__codelineno-0-429">429</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire._core.errors.check--source--__codelineno-0-423" name="pyrewire._core.errors.check--source--__codelineno-0-423"></a><span class="k">def</span><span class="w"> </span><span class="nf">check</span><span class="p">(</span><span class="n">rc</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="pyrewire._core.errors.check--source--__codelineno-0-424" name="pyrewire._core.errors.check--source--__codelineno-0-424"></a><span class="w">    </span><span class="sd">"""Raise the matching `WirelogError` subclass if `rc != WIRELOG_OK`."""</span>
-<a id="pyrewire._core.errors.check--source--__codelineno-0-425" name="pyrewire._core.errors.check--source--__codelineno-0-425"></a>    <span class="n">code</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">rc</span><span class="p">)</span>
-<a id="pyrewire._core.errors.check--source--__codelineno-0-426" name="pyrewire._core.errors.check--source--__codelineno-0-426"></a>    <span class="k">if</span> <span class="n">code</span> <span class="o">==</span> <span class="nb">int</span><span class="p">(</span><span class="n">ErrorCode</span><span class="o">.</span><span class="n">OK</span><span class="p">):</span>
-<a id="pyrewire._core.errors.check--source--__codelineno-0-427" name="pyrewire._core.errors.check--source--__codelineno-0-427"></a>        <span class="k">return</span>
-<a id="pyrewire._core.errors.check--source--__codelineno-0-428" name="pyrewire._core.errors.check--source--__codelineno-0-428"></a>    <span class="bp">cls</span> <span class="o">=</span> <span class="n">_CODE_TO_CLS</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">code</span><span class="p">,</span> <span class="n">WirelogError</span><span class="p">)</span>
-<a id="pyrewire._core.errors.check--source--__codelineno-0-429" name="pyrewire._core.errors.check--source--__codelineno-0-429"></a>    <span class="k">raise</span> <span class="bp">cls</span><span class="p">(</span><span class="n">error_string</span><span class="p">(</span><span class="n">code</span><span class="p">))</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyrewire._core.errors.check--source--__codelineno-0-441">441</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.check--source--__codelineno-0-442">442</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.check--source--__codelineno-0-443">443</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.check--source--__codelineno-0-444">444</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.check--source--__codelineno-0-445">445</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.check--source--__codelineno-0-446">446</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.check--source--__codelineno-0-447">447</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire._core.errors.check--source--__codelineno-0-441" name="pyrewire._core.errors.check--source--__codelineno-0-441"></a><span class="k">def</span><span class="w"> </span><span class="nf">check</span><span class="p">(</span><span class="n">rc</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyrewire._core.errors.check--source--__codelineno-0-442" name="pyrewire._core.errors.check--source--__codelineno-0-442"></a><span class="w">    </span><span class="sd">"""Raise the matching `WirelogError` subclass if `rc != WIRELOG_OK`."""</span>
+<a id="pyrewire._core.errors.check--source--__codelineno-0-443" name="pyrewire._core.errors.check--source--__codelineno-0-443"></a>    <span class="n">code</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">rc</span><span class="p">)</span>
+<a id="pyrewire._core.errors.check--source--__codelineno-0-444" name="pyrewire._core.errors.check--source--__codelineno-0-444"></a>    <span class="k">if</span> <span class="n">code</span> <span class="o">==</span> <span class="nb">int</span><span class="p">(</span><span class="n">ErrorCode</span><span class="o">.</span><span class="n">OK</span><span class="p">):</span>
+<a id="pyrewire._core.errors.check--source--__codelineno-0-445" name="pyrewire._core.errors.check--source--__codelineno-0-445"></a>        <span class="k">return</span>
+<a id="pyrewire._core.errors.check--source--__codelineno-0-446" name="pyrewire._core.errors.check--source--__codelineno-0-446"></a>    <span class="bp">cls</span> <span class="o">=</span> <span class="n">_CODE_TO_CLS</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">code</span><span class="p">,</span> <span class="n">WirelogError</span><span class="p">)</span>
+<a id="pyrewire._core.errors.check--source--__codelineno-0-447" name="pyrewire._core.errors.check--source--__codelineno-0-447"></a>    <span class="k">raise</span> <span class="bp">cls</span><span class="p">(</span><span class="n">error_string</span><span class="p">(</span><span class="n">code</span><span class="p">))</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -1473,35 +1503,35 @@ falls back to a fixed PyreWire-side table. Never raises.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyrewire/_core/errors.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-406">406</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-407">407</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-408">408</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-409">409</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-410">410</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-411">411</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-412">412</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-413">413</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-414">414</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-415">415</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-416">416</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-417">417</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-418">418</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-419">419</a></span>
-<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-420">420</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire._core.errors.error_string--source--__codelineno-0-406" name="pyrewire._core.errors.error_string--source--__codelineno-0-406"></a><span class="k">def</span><span class="w"> </span><span class="nf">error_string</span><span class="p">(</span><span class="n">rc</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<a id="pyrewire._core.errors.error_string--source--__codelineno-0-407" name="pyrewire._core.errors.error_string--source--__codelineno-0-407"></a><span class="w">    </span><span class="sd">"""Return a human-readable description for `rc`.</span>
-<a id="pyrewire._core.errors.error_string--source--__codelineno-0-408" name="pyrewire._core.errors.error_string--source--__codelineno-0-408"></a>
-<a id="pyrewire._core.errors.error_string--source--__codelineno-0-409" name="pyrewire._core.errors.error_string--source--__codelineno-0-409"></a><span class="sd">    Prefers `LIB.wirelog_error_string(rc)` when available; otherwise</span>
-<a id="pyrewire._core.errors.error_string--source--__codelineno-0-410" name="pyrewire._core.errors.error_string--source--__codelineno-0-410"></a><span class="sd">    falls back to a fixed PyreWire-side table. Never raises.</span>
-<a id="pyrewire._core.errors.error_string--source--__codelineno-0-411" name="pyrewire._core.errors.error_string--source--__codelineno-0-411"></a><span class="sd">    """</span>
-<a id="pyrewire._core.errors.error_string--source--__codelineno-0-412" name="pyrewire._core.errors.error_string--source--__codelineno-0-412"></a>    <span class="n">code</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">rc</span><span class="p">)</span>
-<a id="pyrewire._core.errors.error_string--source--__codelineno-0-413" name="pyrewire._core.errors.error_string--source--__codelineno-0-413"></a>    <span class="k">if</span> <span class="n">_ERROR_STRING_FN</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="pyrewire._core.errors.error_string--source--__codelineno-0-414" name="pyrewire._core.errors.error_string--source--__codelineno-0-414"></a>        <span class="k">try</span><span class="p">:</span>
-<a id="pyrewire._core.errors.error_string--source--__codelineno-0-415" name="pyrewire._core.errors.error_string--source--__codelineno-0-415"></a>            <span class="n">raw</span> <span class="o">=</span> <span class="n">_ERROR_STRING_FN</span><span class="p">(</span><span class="n">code</span><span class="p">)</span>
-<a id="pyrewire._core.errors.error_string--source--__codelineno-0-416" name="pyrewire._core.errors.error_string--source--__codelineno-0-416"></a>        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
-<a id="pyrewire._core.errors.error_string--source--__codelineno-0-417" name="pyrewire._core.errors.error_string--source--__codelineno-0-417"></a>            <span class="n">raw</span> <span class="o">=</span> <span class="kc">None</span>
-<a id="pyrewire._core.errors.error_string--source--__codelineno-0-418" name="pyrewire._core.errors.error_string--source--__codelineno-0-418"></a>        <span class="k">if</span> <span class="n">raw</span><span class="p">:</span>
-<a id="pyrewire._core.errors.error_string--source--__codelineno-0-419" name="pyrewire._core.errors.error_string--source--__codelineno-0-419"></a>            <span class="k">return</span> <span class="n">raw</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span>  <span class="c1"># type: ignore[no-any-return]</span>
-<a id="pyrewire._core.errors.error_string--source--__codelineno-0-420" name="pyrewire._core.errors.error_string--source--__codelineno-0-420"></a>    <span class="k">return</span> <span class="n">_FALLBACK_TEXT</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">code</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"wirelog_error_t=</span><span class="si">{</span><span class="n">code</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-424">424</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-425">425</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-426">426</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-427">427</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-428">428</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-429">429</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-430">430</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-431">431</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-432">432</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-433">433</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-434">434</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-435">435</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-436">436</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-437">437</a></span>
+<span class="normal"><a href="#pyrewire._core.errors.error_string--source--__codelineno-0-438">438</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire._core.errors.error_string--source--__codelineno-0-424" name="pyrewire._core.errors.error_string--source--__codelineno-0-424"></a><span class="k">def</span><span class="w"> </span><span class="nf">error_string</span><span class="p">(</span><span class="n">rc</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<a id="pyrewire._core.errors.error_string--source--__codelineno-0-425" name="pyrewire._core.errors.error_string--source--__codelineno-0-425"></a><span class="w">    </span><span class="sd">"""Return a human-readable description for `rc`.</span>
+<a id="pyrewire._core.errors.error_string--source--__codelineno-0-426" name="pyrewire._core.errors.error_string--source--__codelineno-0-426"></a>
+<a id="pyrewire._core.errors.error_string--source--__codelineno-0-427" name="pyrewire._core.errors.error_string--source--__codelineno-0-427"></a><span class="sd">    Prefers `LIB.wirelog_error_string(rc)` when available; otherwise</span>
+<a id="pyrewire._core.errors.error_string--source--__codelineno-0-428" name="pyrewire._core.errors.error_string--source--__codelineno-0-428"></a><span class="sd">    falls back to a fixed PyreWire-side table. Never raises.</span>
+<a id="pyrewire._core.errors.error_string--source--__codelineno-0-429" name="pyrewire._core.errors.error_string--source--__codelineno-0-429"></a><span class="sd">    """</span>
+<a id="pyrewire._core.errors.error_string--source--__codelineno-0-430" name="pyrewire._core.errors.error_string--source--__codelineno-0-430"></a>    <span class="n">code</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">rc</span><span class="p">)</span>
+<a id="pyrewire._core.errors.error_string--source--__codelineno-0-431" name="pyrewire._core.errors.error_string--source--__codelineno-0-431"></a>    <span class="k">if</span> <span class="n">_ERROR_STRING_FN</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyrewire._core.errors.error_string--source--__codelineno-0-432" name="pyrewire._core.errors.error_string--source--__codelineno-0-432"></a>        <span class="k">try</span><span class="p">:</span>
+<a id="pyrewire._core.errors.error_string--source--__codelineno-0-433" name="pyrewire._core.errors.error_string--source--__codelineno-0-433"></a>            <span class="n">raw</span> <span class="o">=</span> <span class="n">_ERROR_STRING_FN</span><span class="p">(</span><span class="n">code</span><span class="p">)</span>
+<a id="pyrewire._core.errors.error_string--source--__codelineno-0-434" name="pyrewire._core.errors.error_string--source--__codelineno-0-434"></a>        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+<a id="pyrewire._core.errors.error_string--source--__codelineno-0-435" name="pyrewire._core.errors.error_string--source--__codelineno-0-435"></a>            <span class="n">raw</span> <span class="o">=</span> <span class="kc">None</span>
+<a id="pyrewire._core.errors.error_string--source--__codelineno-0-436" name="pyrewire._core.errors.error_string--source--__codelineno-0-436"></a>        <span class="k">if</span> <span class="n">raw</span><span class="p">:</span>
+<a id="pyrewire._core.errors.error_string--source--__codelineno-0-437" name="pyrewire._core.errors.error_string--source--__codelineno-0-437"></a>            <span class="k">return</span> <span class="n">raw</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span>  <span class="c1"># type: ignore[no-any-return]</span>
+<a id="pyrewire._core.errors.error_string--source--__codelineno-0-438" name="pyrewire._core.errors.error_string--source--__codelineno-0-438"></a>    <span class="k">return</span> <span class="n">_FALLBACK_TEXT</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">code</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"wirelog_error_t=</span><span class="si">{</span><span class="n">code</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
