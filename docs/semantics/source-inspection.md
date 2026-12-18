@@ -64,12 +64,15 @@ with EasySession(".decl n(a: int64, b: int64)\n") as s:
 
 The rules are the same as for a visit: user-declared relations whose
 columns are all `int64` or `symbol`/`string`, with no inline facts in the
-program. Other relations raise `SourceQueryUnsupportedError`; undeclared
-names, and names starting with `$` or `__`, raise
+program. Other relations, including a zero-width relation
+(`.decl z()`), raise `SourceQueryUnsupportedError` in both session
+classes; undeclared names, and names starting with `$` or `__`, raise
 `SourceQueryUnknownRelationError`. A row of the wrong width, or a
 `symbol` lane holding an id that was never interned, raises the base
 `SourceQueryError` with `status == SourceQueryStatus.INVALID_ARGUMENT`.
-A failure is never reported as 0 or `False`.
+A failure is never reported as 0 or `False`. `source_count` cannot
+express the empty row of a zero-width relation: an empty `row` raises
+`ValueError` before reaching wirelog.
 
 ```python
 from pyrewire import EasySession

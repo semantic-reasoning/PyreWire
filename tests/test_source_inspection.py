@@ -608,3 +608,53 @@ def test_session_inspection_inside_visit_is_refused(adv, name):
     assert isinstance(caught[0], SourceQueryBusyError)
     assert f"Session.{name}" in str(caught[0])
     _ADV_CALLS[name](adv)
+
+
+# --- zero-width relations (#209) --------------------------------------------
+
+ZERO_SRC = """\
+.decl z()
+.decl num(a: int64, b: int64)
+"""
+
+
+@pytest.fixture(params=["easy", "session"])
+def zero(request):
+    if request.param == "easy":
+        s = EasySession(ZERO_SRC)
+        yield s
+        s.close()
+    else:
+        prog = Program.from_string(ZERO_SRC)
+        s = Session(prog)
+        yield s
+        s.close()
+        prog.close()
+
+
+def test_zero_width_validate_is_unsupported(zero):
+    with pytest.raises(SourceQueryUnsupportedError) as info:
+        zero.source_validate("z")
+    assert info.value.status is SourceQueryStatus.UNSUPPORTED
+    assert info.value.relation == "z"
+    # An explicit width of 0 is a caller error caught before C.
+    with pytest.raises(ValueError):
+        zero.source_validate("z", ncols=0)
+
+
+def test_zero_width_key_exists_is_unsupported(zero):
+    with pytest.raises(SourceQueryUnsupportedError):
+        zero.source_key_exists("z", 1, max_rows=BIG)
+    with pytest.raises(SourceQueryUnsupportedError):
+        zero.source_key_exists("z", "never-interned", max_rows=BIG)
+
+
+def test_zero_width_count_is_unsupported_and_empty_row_is_rejected(zero):
+    for row in ((1,), ("x",), (1, 2)):
+        with pytest.raises(SourceQueryUnsupportedError) as info:
+            zero.source_count("z", row, max_rows=BIG)
+        assert info.value.status is SourceQueryStatus.UNSUPPORTED
+    # The empty row, the only one matching the declared width, cannot be
+    # sent to wirelog at all.
+    with pytest.raises(ValueError):
+        zero.source_count("z", (), max_rows=BIG)

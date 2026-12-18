@@ -293,6 +293,26 @@ def _require_source_inspection_api(method: str) -> None:
         )
 
 
+def _source_query_width(schema: Schema | None) -> int:
+    """Return the width to pass to a C source query for `schema`.
+
+    The declared width when it is non-zero, else 1. wirelog rejects a
+    width of 0 as INVALID_ARGUMENT before it looks the relation up,
+    which would hide the real answer. With a non-zero width, an
+    undeclared name answers UNKNOWN_RELATION and a declared zero-width
+    relation (``.decl z()``) answers UNSUPPORTED.
+
+    Args:
+        schema: The relation's declared schema, or ``None`` when the
+            name is not declared.
+
+    Returns:
+        A width in ``1 .. 2**32 - 1``.
+    """
+    width = len(schema.columns) if schema is not None else 0
+    return width or 1
+
+
 def _validate_ncols(ncols: object) -> int:
     """Return `ncols` as an int in ``1 .. 2**32 - 1``; ``bool`` is rejected."""
     if isinstance(ncols, bool):
@@ -693,8 +713,9 @@ class EasySession(AbstractContextManager["EasySession"]):
         Raises:
             SourceQueryWorkLimitError: More than `max_rows` rows exist;
                 ``exc.visited`` callbacks already ran.
-            SourceQueryUnsupportedError: Unsupported column types,
-                inline facts for the relation, or session state.
+            SourceQueryUnsupportedError: Unsupported column types, a
+                zero-width relation, inline facts for the relation, or
+                session state.
             SourceQueryUnknownRelationError: Undeclared, private or
                 engine-generated relation.
             SourceQueryBusyError: Called from inside a visit callback.
@@ -709,15 +730,7 @@ class EasySession(AbstractContextManager["EasySession"]):
         if self._closed:
             raise ExecError("session is closed")
         _require_source_visit_api("EasySession.source_visit")
-        if self._schema_program is None:
-            raise ExecError(
-                f"schema unavailable for this session; cannot size a source visit "
-                f"of {relation!r}"
-            )
-        schema = self._schema_program.schema(relation)
-        # An undeclared name still goes to C, which answers
-        # UNKNOWN_RELATION before it checks the width.
-        ncols = len(schema.columns) if schema is not None else 1
+        ncols = self._declared_width(relation)
 
         def decode(ids: tuple[int, ...]) -> tuple[object, ...]:
             return self._decode_row(relation, ids)
@@ -771,10 +784,7 @@ class EasySession(AbstractContextManager["EasySession"]):
                 f"schema unavailable for this session; cannot size a source query "
                 f"of {relation!r}"
             )
-        schema = self._schema_program.schema(relation)
-        # An undeclared name still goes to C, which answers
-        # UNKNOWN_RELATION before it checks the width.
-        return (len(schema.columns) if schema is not None else 0) or 1
+        return _source_query_width(self._schema_program.schema(relation))
 
     def source_count(self, relation: str, row: Sequence[object], *, max_rows: int) -> int:
         """Count the host source occurrences of `row` in `relation`.
@@ -810,8 +820,9 @@ class EasySession(AbstractContextManager["EasySession"]):
         Raises:
             SourceQueryWorkLimitError: The source holds more than
                 `max_rows` rows.
-            SourceQueryUnsupportedError: Unsupported column types,
-                inline facts for the relation, or session state.
+            SourceQueryUnsupportedError: Unsupported column types, a
+                zero-width relation, inline facts for the relation, or
+                session state.
             SourceQueryUnknownRelationError: Undeclared, private or
                 engine-generated relation.
             SourceQueryBusyError: Called from inside a visit callback.
@@ -849,8 +860,9 @@ class EasySession(AbstractContextManager["EasySession"]):
         Raises:
             SourceQueryWorkLimitError: `max_rows` rows were examined
                 without a match and more remain.
-            SourceQueryUnsupportedError: Unsupported column types,
-                inline facts for the relation, or session state.
+            SourceQueryUnsupportedError: Unsupported column types, a
+                zero-width relation, inline facts for the relation, or
+                session state.
             SourceQueryUnknownRelationError: Undeclared, private or
                 engine-generated relation.
             SourceQueryBusyError: Called from inside a visit callback.
@@ -882,8 +894,9 @@ class EasySession(AbstractContextManager["EasySession"]):
             ncols: The width to check; defaults to the declared width.
 
         Raises:
-            SourceQueryUnsupportedError: Unsupported column types,
-                inline facts for the relation, or session state.
+            SourceQueryUnsupportedError: Unsupported column types, a
+                zero-width relation, inline facts for the relation, or
+                session state.
             SourceQueryUnknownRelationError: Undeclared, private or
                 engine-generated relation.
             SourceQueryBusyError: Called from inside a visit callback.
@@ -1846,8 +1859,9 @@ class Session(AbstractContextManager["Session"]):
         Raises:
             SourceQueryWorkLimitError: More than `max_rows` rows exist;
                 ``exc.visited`` callbacks already ran.
-            SourceQueryUnsupportedError: Unsupported column types,
-                inline facts for the relation, or session state.
+            SourceQueryUnsupportedError: Unsupported column types, a
+                zero-width relation, inline facts for the relation, or
+                session state.
             SourceQueryUnknownRelationError: Undeclared, private or
                 engine-generated relation.
             SourceQueryBusyError: Called from inside a visit callback.
@@ -1862,10 +1876,8 @@ class Session(AbstractContextManager["Session"]):
             raise ExecError("session is closed")
         _require_source_visit_api("Session.source_visit")
         schema = self._program.schema(relation)
-        # An undeclared name still goes to C, which answers
-        # UNKNOWN_RELATION before it checks the width.
         types = tuple(c.type for c in schema.columns) if schema is not None else ()
-        ncols = len(types) if types else 1
+        ncols = _source_query_width(schema)
         intern = self._intern
 
         def decode(ids: tuple[int, ...]) -> tuple[object, ...]:
@@ -1921,10 +1933,7 @@ class Session(AbstractContextManager["Session"]):
         return _check_int64(int(lane))
 
     def _declared_width(self, relation: str) -> int:
-        schema = self._program.schema(relation)
-        # An undeclared name still goes to C, which answers
-        # UNKNOWN_RELATION before it checks the width.
-        return (len(schema.columns) if schema is not None else 0) or 1
+        return _source_query_width(self._program.schema(relation))
 
     def source_count(self, relation: str, row: Sequence[object], *, max_rows: int) -> int:
         """Count the host source occurrences of `row` in `relation`.
@@ -1950,8 +1959,9 @@ class Session(AbstractContextManager["Session"]):
         Raises:
             SourceQueryWorkLimitError: The source holds more than
                 `max_rows` rows.
-            SourceQueryUnsupportedError: Unsupported column types,
-                inline facts for the relation, or session state.
+            SourceQueryUnsupportedError: Unsupported column types, a
+                zero-width relation, inline facts for the relation, or
+                session state.
             SourceQueryUnknownRelationError: Undeclared, private or
                 engine-generated relation.
             SourceQueryBusyError: Called from inside a visit callback.
@@ -1983,8 +1993,9 @@ class Session(AbstractContextManager["Session"]):
         Raises:
             SourceQueryWorkLimitError: `max_rows` rows were examined
                 without a match and more remain.
-            SourceQueryUnsupportedError: Unsupported column types,
-                inline facts for the relation, or session state.
+            SourceQueryUnsupportedError: Unsupported column types, a
+                zero-width relation, inline facts for the relation, or
+                session state.
             SourceQueryUnknownRelationError: Undeclared, private or
                 engine-generated relation.
             SourceQueryBusyError: Called from inside a visit callback.
@@ -2013,8 +2024,9 @@ class Session(AbstractContextManager["Session"]):
             ncols: The width to check; defaults to the declared width.
 
         Raises:
-            SourceQueryUnsupportedError: Unsupported column types,
-                inline facts for the relation, or session state.
+            SourceQueryUnsupportedError: Unsupported column types, a
+                zero-width relation, inline facts for the relation, or
+                session state.
             SourceQueryUnknownRelationError: Undeclared, private or
                 engine-generated relation.
             SourceQueryBusyError: Called from inside a visit callback.

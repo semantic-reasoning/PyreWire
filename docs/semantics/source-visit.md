@@ -49,12 +49,13 @@ or `symbol`/`string`, and the program must contain no inline facts for
 it. Otherwise the call raises:
 
 - `SourceQueryUnsupportedError` for other column types (for example
-  `float` or `int32`), a relation with inline facts, or a session with
-  sealed or cold input;
+  `float` or `int32`), a zero-width relation (`.decl z()`), a relation
+  with inline facts, or a session with sealed or cold input;
 - `SourceQueryUnknownRelationError` for an undeclared name, or a name
   starting with `$` or `__`.
 
-A failure is never reported as an empty result.
+A failure is never reported as an empty result. The zero-width case
+holds for both session classes, before and after the session is built.
 
 ## The `max_rows` bound
 
