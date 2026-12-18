@@ -42,6 +42,10 @@ wirelog floor and a validated wirelog ref (see
   `source_rows`, `source_validate`, `source_key_exists`, and
   `source_count` with a non-empty row. An empty `source_count` row
   raises `ValueError` before reaching wirelog. (#209)
+- `SourceQueryError` and its subclasses can be pickled and copied, so
+  an error raised in a `multiprocessing` or `ProcessPoolExecutor` worker
+  reaches the parent with its `status`, `relation`, `visited` and
+  `max_rows`. (#209)
 
 ### Changed
 - The current development pin for bundled and validated wirelog builds
@@ -53,6 +57,13 @@ wirelog floor and a validated wirelog ref (see
   and keeps the library SONAME, so no PyreWire code stops supporting
   `0.52.0`.
 - Update wheel and release workflows to `pypa/cibuildwheel@v4.4.0`.
+
+### Fixed
+- `TypedRowError` can be pickled and copied. Before, `pickle.loads` and
+  `copy.copy` raised `TypeError` because the constructor's
+  `typed_code` argument is keyword-only, so the error could not be sent
+  back from a worker process. Every PyreWire exception now keeps its
+  type, arguments and attributes when pickled. (#209)
 
 ## [1.1.4] - 2026-11-25
 

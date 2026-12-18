@@ -33,15 +33,44 @@ net.
 from __future__ import annotations
 
 import ctypes
+from typing import Any, TypeVar
 
 from .._ffi import LIB
 from .._ffi._enums import ErrorCode, SourceQueryStatus
 
+_E = TypeVar("_E", bound=BaseException)
+
+
+def _rebuild_error(cls: type[_E], args: tuple[Any, ...]) -> _E:
+    """Recreate an exception without calling its ``__init__``.
+
+    Used by `WirelogError.__reduce__`. ``BaseException.__new__`` sets
+    ``args``; the instance attributes are restored afterwards from the
+    pickled state. Pickles refer to this function by its qualified name,
+    so renaming or removing it breaks loading pickles written before.
+    """
+    return cls.__new__(cls, *args)
+
 
 class WirelogError(Exception):
-    """Base class for every wirelog-originated error."""
+    """Base class for every wirelog-originated error.
+
+    Every subclass can be pickled and copied, so an error raised in a
+    ``multiprocessing`` or ``ProcessPoolExecutor`` worker reaches the
+    parent intact: the type, ``args`` and every instance attribute
+    (``status``, ``relation``, ``typed_code``, ... and ``__notes__``)
+    are kept. As with any pickled exception, ``__traceback__``,
+    ``__cause__`` and ``__context__`` are not.
+    """
 
     code: int = int(ErrorCode.UNKNOWN)
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        # The default reduction calls ``type(self)(*self.args)``, which
+        # fails for subclasses with required keyword-only arguments
+        # (`SourceQueryError`, `TypedRowError`). Rebuild without
+        # ``__init__`` and restore the attributes from ``__dict__``.
+        return (_rebuild_error, (type(self), self.args), self.__dict__)
 
 
 class ParseError(WirelogError):
