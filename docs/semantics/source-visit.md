@@ -106,8 +106,8 @@ with EasySession(".decl n(a: int64)\n") as s:
 While the callback runs, wirelog reserves the session. Every mutating,
 evaluating or closing method of **that** session, and a nested
 `source_visit`, raises `SourceQueryBusyError` and changes nothing.
-`EasySession.intern`, `seed_intern`, `preview_inline_facts`, and other
-sessions stay usable.
+`EasySession.intern`, `Session.seed_intern`, `preview_inline_facts`,
+and other sessions stay usable.
 
 ```python
 from pyrewire import EasySession
