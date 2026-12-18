@@ -4,6 +4,15 @@
 Pages annotated with `# expected: <exception>` are allowed to raise
 the named exception; everything else must complete cleanly.
 
+A page that needs an optional wirelog capability declares it once with
+an HTML comment, which the rendered page does not show:
+
+    <!-- docs-test: requires source_visit -->
+
+Its blocks are skipped when the loaded libwirelog lacks the capability.
+Names come from `_CAPABILITIES`; an unknown name is an error, so a typo
+can never quietly skip a page.
+
 The extractor is intentionally minimal — fenced ```python``` blocks
 only, no doctest, no special syntax. Each block runs in its own
 `exec()` namespace so blocks don't leak state between each other.
@@ -36,6 +45,58 @@ _END_RE = re.compile(r"^```\s*$", re.MULTILINE)
 # "must raise" path; anything else (`# expected: row stays …`) is
 # free-form commentary the test ignores.
 _EXPECTED_RE = re.compile(r"^\s*#\s*expected:\s*([A-Z][A-Za-z0-9_]*)\s*$", re.MULTILINE)
+_REQUIRES_RE = re.compile(r"^<!--\s*docs-test:\s*requires\s+(.*?)\s*-->\s*$", re.MULTILINE)
+
+# capability -> (predicate name in `pyrewire._ffi._source`, wirelog floor).
+# The predicate is looked up at call time so tests can monkeypatch it.
+_CAPABILITIES: dict[str, tuple[str, str]] = {
+    "source_visit": ("has_source_visit_api", "0.73.0"),
+    "source_inspection": ("has_source_inspection_api", "0.72.0"),
+}
+# Methods whose use in a block requires the page to declare a capability.
+_CAPABILITY_CALLS: dict[str, tuple[str, ...]] = {
+    "source_visit": ("source_visit", "source_rows"),
+    "source_inspection": (
+        "source_count",
+        "source_key_exists",
+        "source_validate",
+        "lookup_symbol",
+    ),
+}
+# A capability that implies others: every wirelog with the source visit
+# (0.73.0) also has the source inspection calls (0.72.0).
+_IMPLIES: dict[str, tuple[str, ...]] = {"source_visit": ("source_inspection",)}
+
+
+def _page_requirements(text: str) -> tuple[str, ...]:
+    """Return the capabilities a page declares, in declaration order.
+
+    Raises:
+        LookupError: A declared name is not in `_CAPABILITIES`.
+    """
+    names: list[str] = []
+    for match in _REQUIRES_RE.finditer(text):
+        for raw in match.group(1).split(","):
+            name = raw.strip()
+            if name not in _CAPABILITIES:
+                raise LookupError(f"unknown docs-test capability: {name!r}")
+            if name not in names:
+                names.append(name)
+    return tuple(names)
+
+
+def _capability_available(name: str) -> bool:
+    from pyrewire._ffi import _source  # noqa: WPS433
+
+    predicate_name, _floor = _CAPABILITIES[name]
+    return bool(getattr(_source, predicate_name)())
+
+
+def _skip_unless_available(page: Path) -> None:
+    for name in _page_requirements(page.read_text(encoding="utf-8")):
+        if not _capability_available(name):
+            floor = _CAPABILITIES[name][1]
+            pytest.skip(f"{page.name} needs {name} (wirelog >= {floor})")
 
 
 def _extract_blocks(text: str) -> list[tuple[str, str | None]]:
@@ -81,6 +142,7 @@ for _page in _semantics_pages():
 )
 def test_semantics_code_block_runs(page: Path, idx: int, code: str, expected: str | None) -> None:
     """Each block either runs cleanly or raises the documented exception."""
+    _skip_unless_available(page)
     namespace: dict[str, object] = {"__name__": "__main__"}
     if expected is None:
         exec(compile(code, str(page), "exec"), namespace)
@@ -106,3 +168,84 @@ def _resolve_exception(name: str) -> type[BaseException]:
     if isinstance(builtin, type) and issubclass(builtin, BaseException):
         return builtin
     raise LookupError(f"unknown exception name in docs: {name!r}")
+
+
+# --- capability markers (#209) ----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("# Page\n\nno marker\n", ()),
+        ("# Page\n\n<!-- docs-test: requires source_visit -->\n", ("source_visit",)),
+        (
+            "<!-- docs-test: requires source_visit, source_inspection -->\n",
+            ("source_visit", "source_inspection"),
+        ),
+        (
+            "<!--docs-test: requires source_inspection-->\n"
+            "<!-- docs-test: requires source_inspection -->\n",
+            ("source_inspection",),
+        ),
+    ],
+)
+def test_page_requirements_parse(text: str, expected: tuple[str, ...]) -> None:
+    assert _page_requirements(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<!-- docs-test: requires source_vist -->\n",
+        "<!-- docs-test: requires source_visit, nope -->\n",
+        "<!-- docs-test: requires  -->\n",
+    ],
+)
+def test_page_requirements_reject_unknown_names(text: str) -> None:
+    with pytest.raises(LookupError):
+        _page_requirements(text)
+
+
+def test_every_page_marker_is_known() -> None:
+    # Covers pages without python blocks too, where a typo would never
+    # reach `test_semantics_code_block_runs`.
+    for page in _semantics_pages():
+        _page_requirements(page.read_text(encoding="utf-8"))
+
+
+def test_missing_capability_skips_the_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pyrewire._ffi import _source
+
+    page = _SEMANTICS_DIR / "source-visit.md"
+    code, expected = _extract_blocks(page.read_text(encoding="utf-8"))[0]
+    monkeypatch.setattr(_source, "has_source_visit_api", lambda: False)
+    with pytest.raises(pytest.skip.Exception, match="source_visit"):
+        test_semantics_code_block_runs(page, 0, code, expected)
+
+
+def test_available_capability_does_not_skip(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pyrewire._ffi import _source
+
+    monkeypatch.setattr(_source, "has_source_visit_api", lambda: True)
+    _skip_unless_available(_SEMANTICS_DIR / "source-visit.md")
+
+
+def _capability_closure(names: tuple[str, ...]) -> set[str]:
+    out: set[str] = set()
+    for name in names:
+        out.add(name)
+        out.update(_IMPLIES.get(name, ()))
+    return out
+
+
+def test_pages_using_optional_apis_declare_them() -> None:
+    for page in _semantics_pages():
+        text = page.read_text(encoding="utf-8")
+        declared = _capability_closure(_page_requirements(text))
+        for idx, (code, _expected) in enumerate(_extract_blocks(text)):
+            for capability, calls in _CAPABILITY_CALLS.items():
+                used = [c for c in calls if re.search(rf"\.{c}\(", code)]
+                assert not used or capability in declared, (
+                    f"{page.name} block #{idx} calls {used} but the page does not "
+                    f"declare '<!-- docs-test: requires {capability} -->'"
+                )
