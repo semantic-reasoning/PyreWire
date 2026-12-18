@@ -307,3 +307,345 @@ def test_async_zero_width_visit_is_unsupported():
                 await s.source_rows("z", max_rows=10)
 
     asyncio.run(run())
+
+
+# ----------------------------------------------------------------------
+# Async source visit (#217)
+# ----------------------------------------------------------------------
+
+_WAIT = 5  # every blocking wait is bounded: a broken guard fails, not hangs
+
+
+def test_async_source_visit_easy_rows_and_result():
+    _needs("has_source_visit_api")
+    from pyrewire import SourceVisitResult
+
+    async def run() -> None:
+        async with AsyncEasySession(_INSPECT_SRC) as s:
+            await s.insert("edge", ["a", "b"])
+            await s.insert("edge", ["b", "c"])
+            seen: list[tuple[object, ...]] = []
+            result = await s.source_visit("edge", seen.append, max_rows=10)
+            assert result == SourceVisitResult(visited=2, complete=True)
+            assert sorted(seen) == [("a", "b"), ("b", "c")]
+
+    asyncio.run(run())
+
+
+def test_async_source_visit_session_rows():
+    _needs("has_source_visit_api")
+
+    async def run() -> None:
+        prog = Program.from_string(_INSPECT_SRC)
+        try:
+            async with AsyncSession(prog) as s:
+                await s.insert("num", [[1, 2], [3, 4]])
+                seen: list[tuple[object, ...]] = []
+                result = await s.source_visit("num", seen.append, max_rows=10)
+                assert result.complete and result.visited == 2
+                assert sorted(seen) == [(1, 2), (3, 4)]
+        finally:
+            prog.close()
+
+    asyncio.run(run())
+
+
+def test_async_source_visit_stop_and_work_limit():
+    _needs("has_source_visit_api")
+    from pyrewire import SourceQueryWorkLimitError
+
+    async def run() -> None:
+        async with AsyncEasySession(_INSPECT_SRC) as s:
+            for i in range(3):
+                await s.insert("num", [i, i])
+            result = await s.source_visit("num", lambda row: False, max_rows=10)
+            assert (result.visited, result.complete) == (1, False)
+            with pytest.raises(SourceQueryWorkLimitError) as info:
+                await s.source_visit("num", lambda row: None, max_rows=2)
+            assert info.value.visited == 2
+
+    asyncio.run(run())
+
+
+def test_async_source_visit_exceptions_propagate():
+    _needs("has_source_visit_api")
+
+    class Halt(BaseException):
+        pass
+
+    def boom(row: object) -> None:
+        raise ValueError("boom")
+
+    def halt(row: object) -> None:
+        raise Halt
+
+    async def run() -> None:
+        async with AsyncEasySession(_INSPECT_SRC) as s:
+            await s.insert("num", [1, 2])
+            with pytest.raises(ValueError, match="boom"):
+                await s.source_visit("num", boom, max_rows=10)
+            with pytest.raises(Halt):
+                await s.source_visit("num", halt, max_rows=10)
+            assert await s.source_rows("num", max_rows=10) == [(1, 2)]
+
+    asyncio.run(run())
+
+
+def test_async_source_visit_runs_on_the_worker_thread():
+    _needs("has_source_visit_api")
+
+    async def run() -> None:
+        loop_thread = threading.current_thread()
+        threads: list[threading.Thread] = []
+        async with AsyncEasySession(_INSPECT_SRC) as s:
+            await s.insert("num", [1, 2])
+            await s.source_visit(
+                "num", lambda row: threads.append(threading.current_thread()), max_rows=10
+            )
+        assert len(threads) == 1
+        assert threads[0] is not loop_thread
+        assert threads[0].name.startswith("pyrewire-async")
+
+    asyncio.run(run())
+
+
+def _reenter(loop, coro_factory):
+    """From inside a visit: run a coroutine on the loop and wait for it."""
+    return asyncio.run_coroutine_threadsafe(coro_factory(), loop).result(_WAIT)
+
+
+def test_async_source_visit_refuses_reentry_through_the_loop():
+    _needs("has_source_visit_api")
+    from pyrewire import SourceQueryBusyError
+
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+        async with AsyncEasySession(_INSPECT_SRC) as s:
+            await s.insert("num", [1, 2])
+            caught: list[BaseException] = []
+
+            def visit(row: object) -> None:
+                for factory in (
+                    lambda: s.insert("num", [9, 9]),
+                    lambda: s.source_rows("num", max_rows=10),
+                    lambda: s.source_visit("num", lambda r: None, max_rows=10),
+                    lambda: s.aclose(),
+                ):
+                    try:
+                        _reenter(loop, factory)
+                    except SourceQueryBusyError as exc:
+                        caught.append(exc)
+
+            await s.source_visit("num", visit, max_rows=10)
+            assert len(caught) == 4
+            assert all(exc.relation == "num" for exc in caught)
+            # Nothing ran, and the proxy is usable afterwards.
+            assert await s.source_rows("num", max_rows=10) == [(1, 2)]
+            await s.insert("num", [3, 4])
+            assert sorted(await s.source_rows("num", max_rows=10)) == [(1, 2), (3, 4)]
+
+    asyncio.run(run())
+
+
+def test_async_source_visit_refuses_reentry_through_asyncio_run():
+    _needs("has_source_visit_api")
+    from pyrewire import SourceQueryBusyError
+
+    async def run() -> None:
+        async with AsyncEasySession(_INSPECT_SRC) as s:
+            await s.insert("num", [1, 2])
+            caught: list[BaseException] = []
+
+            def visit(row: object) -> None:
+                try:
+                    asyncio.run(s.insert("num", [9, 9]))
+                except SourceQueryBusyError as exc:
+                    caught.append(exc)
+
+            await s.source_visit("num", visit, max_rows=10)
+            assert len(caught) == 1
+            assert await s.source_rows("num", max_rows=10) == [(1, 2)]
+
+    asyncio.run(run())
+
+
+def test_async_source_visit_refuses_aclose_while_another_aclose_waits():
+    # A concurrent aclose() waits for the visit; an aclose() from the
+    # callback would wait for that shutdown and must be refused.
+    _needs("has_source_visit_api")
+    from pyrewire import SourceQueryBusyError
+
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+        s = AsyncEasySession(_INSPECT_SRC)
+        await s.__aenter__()
+        await s.insert("num", [1, 2])
+        entered, gate = threading.Event(), threading.Event()
+        caught: list[BaseException] = []
+
+        def visit(row: object) -> None:
+            entered.set()
+            assert gate.wait(_WAIT)
+            try:
+                _reenter(loop, lambda: s.aclose())
+            except SourceQueryBusyError as exc:
+                caught.append(exc)
+
+        inner = s._inner
+        visiting = asyncio.ensure_future(s.source_visit("num", visit, max_rows=10))
+        assert await loop.run_in_executor(None, entered.wait, _WAIT)
+        closer = asyncio.ensure_future(s.aclose())
+        await asyncio.sleep(0.05)
+        gate.set()
+        await asyncio.wait_for(visiting, _WAIT)
+        await asyncio.wait_for(closer, _WAIT)
+        assert len(caught) == 1
+        inner.close()
+
+    asyncio.run(run())
+
+
+def test_dropped_proxy_is_collected_and_its_worker_exits():
+    # The worker thread must not keep an unclosed proxy alive (#217).
+    import gc
+    import weakref
+
+    async def run() -> None:
+        before = set(threading.enumerate())
+        s = AsyncEasySession(".decl x(a: int64)\n")
+        await s.__aenter__()
+        await s.insert("x", [1])
+        # This proxy's worker, not one another test may have left behind.
+        (worker,) = [
+            t for t in set(threading.enumerate()) - before if t.name.startswith("pyrewire-async")
+        ]
+        ref = weakref.ref(s)
+        inner = s._inner
+        del s
+        gc.collect()
+        try:
+            assert ref() is None
+            await asyncio.get_running_loop().run_in_executor(None, worker.join, _WAIT)
+            assert not worker.is_alive()
+        finally:
+            inner.close()
+
+    asyncio.run(run())
+
+
+def test_async_source_visit_other_proxy_is_usable():
+    _needs("has_source_visit_api")
+
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+        async with AsyncEasySession(_INSPECT_SRC) as a, AsyncEasySession(_INSPECT_SRC) as b:
+            await a.insert("num", [1, 2])
+
+            def visit(row: tuple[object, ...]) -> None:
+                _reenter(loop, lambda: b.insert("num", list(row)))
+
+            await a.source_visit("num", visit, max_rows=10)
+            assert await b.source_rows("num", max_rows=10) == [(1, 2)]
+
+    asyncio.run(run())
+
+
+def test_async_source_visit_refuses_a_cycle_across_proxies():
+    _needs("has_source_visit_api")
+    from pyrewire import SourceQueryBusyError
+
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+        async with AsyncEasySession(_INSPECT_SRC) as a, AsyncEasySession(_INSPECT_SRC) as b:
+            await a.insert("num", [1, 2])
+            await b.insert("num", [3, 4])
+            caught: list[BaseException] = []
+
+            def visit_b(row: object) -> None:
+                try:
+                    _reenter(loop, lambda: a.insert("num", [9, 9]))
+                except SourceQueryBusyError as exc:
+                    caught.append(exc)
+
+            def visit_a(row: object) -> None:
+                _reenter(loop, lambda: b.source_visit("num", visit_b, max_rows=10))
+
+            await a.source_visit("num", visit_a, max_rows=10)
+            assert len(caught) == 1
+            assert await a.source_rows("num", max_rows=10) == [(1, 2)]
+
+    asyncio.run(run())
+
+
+def test_async_source_visit_queues_concurrent_calls_behind_it():
+    _needs("has_source_visit_api")
+
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+        async with AsyncEasySession(_INSPECT_SRC) as s:
+            await s.insert("num", [1, 2])
+            entered, gate = threading.Event(), threading.Event()
+            order: list[str] = []
+
+            def visit(row: object) -> None:
+                entered.set()
+                assert gate.wait(_WAIT)
+                order.append("visit-end")
+
+            visiting = asyncio.ensure_future(s.source_visit("num", visit, max_rows=10))
+            assert await loop.run_in_executor(None, entered.wait, _WAIT)
+
+            async def other() -> None:
+                await s.insert("num", [3, 4])
+                order.append("insert-done")
+
+            inserting = asyncio.ensure_future(other())
+            await asyncio.sleep(0.05)
+            assert not inserting.done()  # queued, not refused
+            gate.set()
+            await asyncio.wait_for(visiting, _WAIT)
+            await asyncio.wait_for(inserting, _WAIT)
+            assert order == ["visit-end", "insert-done"]
+            assert sorted(await s.source_rows("num", max_rows=10)) == [(1, 2), (3, 4)]
+
+    asyncio.run(run())
+
+
+def test_async_source_visit_tasks_started_inside_may_use_the_proxy_later():
+    # A task started from the callback inherits its context; once the
+    # visit has returned, that task must not be refused (#217).
+    _needs("has_source_visit_api")
+
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+        async with AsyncEasySession(_INSPECT_SRC) as s:
+            await s.insert("num", [1, 2])
+            visit_done = asyncio.Event()
+            spawned: list[asyncio.Future[None]] = []
+
+            async def later() -> None:
+                await visit_done.wait()
+                await s.insert("num", [3, 4])
+
+            def visit(row: object) -> None:
+                spawned.append(asyncio.run_coroutine_threadsafe(later(), loop))
+
+            await s.source_visit("num", visit, max_rows=10)
+            visit_done.set()
+            await asyncio.wait_for(asyncio.wrap_future(spawned[0]), _WAIT)
+            assert sorted(await s.source_rows("num", max_rows=10)) == [(1, 2), (3, 4)]
+
+    asyncio.run(run())
+
+
+def test_async_source_visit_after_close_raises_runtime_error():
+    _needs("has_source_visit_api")
+
+    async def run() -> None:
+        s = AsyncEasySession(_INSPECT_SRC)
+        async with s:
+            pass
+        with pytest.raises(RuntimeError):
+            await s.source_visit("num", lambda row: None, max_rows=10)
+
+    asyncio.run(run())

@@ -40,6 +40,13 @@ wirelog floor and a validated wirelog ref (see
   under that call's name, relation and `max_rows`, and the message names
   the symbol. So is a failed relation check when the row holds a symbol
   the session never interned. (#208, #215)
+- `AsyncEasySession.source_visit` and `AsyncSession.source_visit` mirror
+  the callback visit. The callback is a plain function that runs on the
+  proxy's worker thread, not on the event loop. Calling the same proxy
+  from inside the callback, for example through
+  `asyncio.run_coroutine_threadsafe(...).result()`, raises
+  `SourceQueryBusyError` instead of deadlocking; calls from other tasks
+  queue behind the visit. (#217)
 - A declared zero-width relation (`.decl z()`) is outside the inspected
   subset: `EasySession` and `Session` both raise
   `SourceQueryUnsupportedError` for it from `source_visit`,
