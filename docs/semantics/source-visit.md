@@ -150,6 +150,78 @@ See also [Threading](threading.md).
 - `Session` borrows its `Program`. Closing that program from inside the
   callback frees memory the session still uses; do not do it.
 
+## Async sessions
+
+`AsyncEasySession.source_visit` and `AsyncSession.source_visit` take the
+same arguments and return the same `SourceVisitResult`. The callback is
+a plain function, not a coroutine, and it runs on the proxy's worker
+thread, not on the event loop:
+
+```python
+import asyncio
+from pyrewire import AsyncEasySession
+
+async def main() -> None:
+    async with AsyncEasySession(".decl n(a: int64)\n") as s:
+        for i in range(5):
+            await s.insert("n", [i])
+        seen = []
+        result = await s.source_visit("n", seen.append, max_rows=10)
+        assert result.complete and sorted(seen) == [(i,) for i in range(5)]
+
+asyncio.run(main())
+```
+
+- The proxy runs every call on its one worker thread, so a call on the
+  **same proxy** from inside the callback would queue behind the visit
+  it is waiting in. PyreWire refuses it with `SourceQueryBusyError`
+  instead of deadlocking, whether it comes through
+  `asyncio.run_coroutine_threadsafe(...).result()`, `asyncio.run(...)`
+  on the worker, or a nested `source_visit`, and also across proxies
+  (A's callback waiting on B's visit whose callback calls A).
+- Other proxies stay usable from the callback through
+  `asyncio.run_coroutine_threadsafe(...)`. Bound every such wait with
+  `.result(timeout)`.
+- Calls from other tasks during the visit are not refused: they queue
+  and run after it.
+- A task the callback starts on this proxy without waiting for it
+  (fire-and-forget) races with the end of the visit: it is refused if it
+  runs first, and queued if it runs after. Do not rely on either; call
+  the proxy after `source_visit` returns. A refused call started with
+  `asyncio.run_coroutine_threadsafe` is silent unless you check the
+  returned future; one started with `create_task` shows up only as an
+  "exception was never retrieved" warning.
+- The refusal follows the visit's context, so two waits still deadlock
+  because nothing marks them as part of the visit: waiting on a task
+  that was already running on the loop before the visit and that waits
+  on this proxy, and waiting on another thread (a `threading.Thread`, a
+  separate executor) that calls this proxy. Bounded waits turn both into
+  a `TimeoutError`.
+- Cancelling the awaiting task, or an expiring `asyncio.timeout`, cannot
+  interrupt a callback that is already running. The visit stops before
+  its next row, and its late result or exception is dropped without
+  being logged. Effects the callback already had stay. A callback
+  blocked on an unbounded wait can also hold up interpreter exit, which
+  joins the worker thread.
+
+```python
+import asyncio
+from pyrewire import AsyncEasySession
+
+async def main() -> None:
+    loop = asyncio.get_running_loop()
+    async with AsyncEasySession(".decl n(a: int64)\n") as s:
+        await s.insert("n", [1])
+
+        def visit(row: tuple) -> None:
+            # expected: SourceQueryBusyError
+            asyncio.run_coroutine_threadsafe(s.insert("n", [2]), loop).result(5)
+
+        await s.source_visit("n", visit, max_rows=10)
+
+asyncio.run(main())
+```
+
 ## Version requirement
 
 The visit entry points first ship in wirelog 0.73.0. The PyreWire loader
