@@ -276,11 +276,37 @@ _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
 _UINT32_MAX = 2**32 - 1
 
+_SYMBOL_SHOWN_CHARS = 32
+
+
+@dataclass(frozen=True)
+class _ProbeContext:
+    """The inspection call a probe value is encoded for.
+
+    A symbol lookup that fails while encoding the value is reported
+    under this call's name, relation and row bound.
+    """
+
+    operation: str
+    relation: str
+    max_rows: int
+
+
 # Encodes one probe value to an int64 lane, or returns None for a str the
 # session has never interned: it has no id yet, so no row holds that id in
 # a symbol column. (On an int64 column a str stands for its id, as in
 # `insert`; see the `source_count` docstring.)
-_ProbeEncoder = Callable[[object], "int | None"]
+_ProbeEncoder = Callable[[object, _ProbeContext], "int | None"]
+
+
+def _short_symbol(text: str) -> str:
+    """Return ``repr(text)``, cut to its first 32 characters plus ``...``.
+
+    The text is cut before ``repr`` so an escape sequence is never split.
+    """
+    if len(text) > _SYMBOL_SHOWN_CHARS:
+        return repr(text[:_SYMBOL_SHOWN_CHARS]) + "..."
+    return repr(text)
 
 
 def _require_source_inspection_api(method: str) -> None:
@@ -351,8 +377,13 @@ def _source_fn(session: Any, name: str) -> Any:
     return getattr(LIB, session._SOURCE_PREFIX + name)
 
 
-def _source_lookup(session: Any, text: str) -> int | None:
-    """Call ``*_lookup_symbol``; the caller holds `session._serialize()`."""
+def _source_lookup(session: Any, text: str, context: _ProbeContext | None = None) -> int | None:
+    """Call ``*_lookup_symbol``; the caller holds `session._serialize()`.
+
+    A non-OK status is reported as a failure of `lookup_symbol` itself
+    when `context` is None, else as a failure of ``context.operation``
+    on ``context.relation`` while looking up `text`.
+    """
     try:
         text_b = text.encode("utf-8")
     except UnicodeEncodeError as exc:
@@ -364,9 +395,19 @@ def _source_lookup(session: Any, text: str) -> int | None:
     status = _source_fn(session, "lookup_symbol")(
         session._handle, text_b, ctypes.byref(out_id), ctypes.byref(found)
     )
-    raise_for_source_status(
-        int(status), relation="", visited=0, max_rows=None, operation="lookup_symbol"
-    )
+    if context is None:
+        raise_for_source_status(
+            int(status), relation="", visited=0, max_rows=None, operation="lookup_symbol"
+        )
+    else:
+        raise_for_source_status(
+            int(status),
+            relation=context.relation,
+            visited=0,
+            max_rows=context.max_rows,
+            operation=context.operation,
+            detail=f"while looking up symbol {_short_symbol(text)}",
+        )
     return int(out_id.value) if found.value else None
 
 
@@ -398,7 +439,8 @@ def _run_source_count(
     values = _probe_values(row)
     relation_b = _inspection_prelude(session, "source_count", relation)
     with session._serialize():
-        encoded = [encode(v) for v in values]
+        context = _ProbeContext("source_count", relation, bound)
+        encoded = [encode(v, context) for v in values]
         lanes = [lane for lane in encoded if lane is not None]
         if len(lanes) != len(encoded):
             # A str the session never interned has no id, so no row
@@ -441,7 +483,7 @@ def _run_source_key_exists(
     bound = _validate_max_rows(max_rows)
     relation_b = _inspection_prelude(session, "source_key_exists", relation)
     with session._serialize():
-        lane = encode(key)
+        lane = encode(key, _ProbeContext("source_key_exists", relation, bound))
         if lane is None:
             _source_validate_call(session, relation, relation_b, width())
             return False
@@ -762,7 +804,7 @@ class EasySession(AbstractContextManager["EasySession"]):
 
     _SOURCE_PREFIX = "wirelog_easy_"
 
-    def _probe_lane(self, value: object) -> int | None:
+    def _probe_lane(self, value: object, context: _ProbeContext) -> int | None:
         """Encode one probe value like `insert` does, without interning.
 
         ``str`` is looked up, never interned: None means the session has
@@ -775,7 +817,7 @@ class EasySession(AbstractContextManager["EasySession"]):
         if isinstance(value, float):
             return ctypes.c_int64.from_buffer_copy(ctypes.c_double(value)).value
         if isinstance(value, str):
-            return _source_lookup(self, value)
+            return _source_lookup(self, value, context)
         raise TypeError(f"unsupported row value type: {type(value).__name__}")
 
     def _declared_width(self, relation: str) -> int:
@@ -1918,11 +1960,11 @@ class Session(AbstractContextManager["Session"]):
 
     _SOURCE_PREFIX = "wirelog_session_"
 
-    def _probe_lane(self, value: object) -> int | None:
+    def _probe_lane(self, value: object, context: _ProbeContext) -> int | None:
         """Encode one probe value: ``str`` is looked up, anything else
         must be an integer (`operator.index`)."""
         if isinstance(value, str):
-            return _source_lookup(self, value)
+            return _source_lookup(self, value, context)
         try:
             lane = operator.index(value)  # type: ignore[arg-type]
         except TypeError:

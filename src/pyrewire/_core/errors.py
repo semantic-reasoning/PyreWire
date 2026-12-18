@@ -293,7 +293,9 @@ class SourceQueryError(WirelogError):
     Attributes:
         status: The ``SourceQueryStatus``, or the raw ``int`` when the
             value is not a known member.
-        relation: The relation the call inspected.
+        relation: The relation the call named, or ``""`` for a direct
+            symbol lookup. A session-wide status such as ``BUSY`` still
+            carries it, without implying the relation caused it.
         visited: Number of row callbacks that already ran before the
             failure (0 unless the call was a visit stopped by
             ``WORK_LIMIT``).
