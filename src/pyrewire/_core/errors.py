@@ -369,6 +369,7 @@ def raise_for_source_status(
     visited: int,
     max_rows: int | None,
     operation: str = "visit",
+    detail: str | None = None,
 ) -> None:
     """Raise the matching `SourceQueryError` if `status` is not OK.
 
@@ -383,6 +384,9 @@ def raise_for_source_status(
         operation: The source query that failed: ``"visit"`` (the
             default), ``"source_count"``, ``"source_key_exists"``,
             ``"source_validate"`` or ``"lookup_symbol"``.
+        detail: Optional context appended to the message in
+            parentheses, after every other part, for example which step
+            of `operation` failed. ``None`` leaves the message unchanged.
     """
     raw = int(status)
     if raw == int(SourceQueryStatus.OK):
@@ -405,6 +409,8 @@ def raise_for_source_status(
             message += f" (max_rows={max_rows}, visited={visited}; the visit is not resumable)"
         else:
             message += f" (max_rows={max_rows}; call again with a larger bound)"
+    if detail is not None:
+        message += f" ({detail})"
     raise cls(message, status=known, relation=relation, visited=visited, max_rows=max_rows)
 
 
