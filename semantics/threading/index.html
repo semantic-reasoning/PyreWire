@@ -1146,6 +1146,12 @@ thread and holds the session lock for the whole visit:</p>
 <li>Closing a <code>Session</code>'s borrowed <code>Program</code> inside the callback is a
   use-after-free.</li>
 </ul>
+<p>On <code>AsyncEasySession</code> and <code>AsyncSession</code>, the callback runs on the
+proxy's worker thread instead. A call on the same proxy from inside it
+would queue behind the visit, so it raises <code>SourceQueryBusyError</code>
+instead of deadlocking; calls from other tasks queue and run after the
+visit. Cancelling the awaiting task stops the visit before its next
+row. <code>aclose()</code> waits for the worker without blocking the event loop.</p>
 <p>See <a href="../source-visit/">Source visit</a> for the full contract.</p>
 <h2 id="source-inspection">Source inspection<a class="headerlink" href="#source-inspection" title="Permanent link">&para;</a></h2>
 <p><code>source_count</code>, <code>source_key_exists</code>, <code>source_validate</code> and

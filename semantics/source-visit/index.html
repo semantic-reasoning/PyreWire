@@ -718,6 +718,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#async-sessions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Async sessions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-requirement" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1210,6 +1221,73 @@ survives.</p>
 <li><code>Session</code> borrows its <code>Program</code>. Closing that program from inside the
   callback frees memory the session still uses; do not do it.</li>
 </ul>
+<h2 id="async-sessions">Async sessions<a class="headerlink" href="#async-sessions" title="Permanent link">&para;</a></h2>
+<p><code>AsyncEasySession.source_visit</code> and <code>AsyncSession.source_visit</code> take the
+same arguments and return the same <code>SourceVisitResult</code>. The callback is
+a plain function, not a coroutine, and it runs on the proxy's worker
+thread, not on the event loop:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyrewire</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncEasySession</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">AsyncEasySession</span><span class="p">(</span><span class="s2">".decl n(a: int64)</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">s</span><span class="p">:</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">5</span><span class="p">):</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>            <span class="k">await</span> <span class="n">s</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="s2">"n"</span><span class="p">,</span> <span class="p">[</span><span class="n">i</span><span class="p">])</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>        <span class="n">seen</span> <span class="o">=</span> <span class="p">[]</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>        <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">s</span><span class="o">.</span><span class="n">source_visit</span><span class="p">(</span><span class="s2">"n"</span><span class="p">,</span> <span class="n">seen</span><span class="o">.</span><span class="n">append</span><span class="p">,</span> <span class="n">max_rows</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>        <span class="k">assert</span> <span class="n">result</span><span class="o">.</span><span class="n">complete</span> <span class="ow">and</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">seen</span><span class="p">)</span> <span class="o">==</span> <span class="p">[(</span><span class="n">i</span><span class="p">,)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">5</span><span class="p">)]</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="n">asyncio</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">main</span><span class="p">())</span>
+</code></pre></div>
+<ul>
+<li>The proxy runs every call on its one worker thread, so a call on the
+  <strong>same proxy</strong> from inside the callback would queue behind the visit
+  it is waiting in. PyreWire refuses it with <code>SourceQueryBusyError</code>
+  instead of deadlocking, whether it comes through
+  <code>asyncio.run_coroutine_threadsafe(...).result()</code>, <code>asyncio.run(...)</code>
+  on the worker, or a nested <code>source_visit</code>, and also across proxies
+  (A's callback waiting on B's visit whose callback calls A).</li>
+<li>Other proxies stay usable from the callback through
+  <code>asyncio.run_coroutine_threadsafe(...)</code>. Bound every such wait with
+  <code>.result(timeout)</code>.</li>
+<li>Calls from other tasks during the visit are not refused: they queue
+  and run after it.</li>
+<li>A task the callback starts on this proxy without waiting for it
+  (fire-and-forget) races with the end of the visit: it is refused if it
+  runs first, and queued if it runs after. Do not rely on either; call
+  the proxy after <code>source_visit</code> returns. A refused call started with
+  <code>asyncio.run_coroutine_threadsafe</code> is silent unless you check the
+  returned future; one started with <code>create_task</code> shows up only as an
+  "exception was never retrieved" warning.</li>
+<li>The refusal follows the visit's context, so two waits still deadlock
+  because nothing marks them as part of the visit: waiting on a task
+  that was already running on the loop before the visit and that waits
+  on this proxy, and waiting on another thread (a <code>threading.Thread</code>, a
+  separate executor) that calls this proxy. Bounded waits turn both into
+  a <code>TimeoutError</code>.</li>
+<li>Cancelling the awaiting task, or an expiring <code>asyncio.timeout</code>, cannot
+  interrupt a callback that is already running. The visit stops before
+  its next row, and its late result or exception is dropped without
+  being logged. Effects the callback already had stay. A callback
+  blocked on an unbounded wait can also hold up interpreter exit, which
+  joins the worker thread.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyrewire</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncEasySession</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="n">loop</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">get_running_loop</span><span class="p">()</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">AsyncEasySession</span><span class="p">(</span><span class="s2">".decl n(a: int64)</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">s</span><span class="p">:</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>        <span class="k">await</span> <span class="n">s</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="s2">"n"</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>        <span class="k">def</span><span class="w"> </span><span class="nf">visit</span><span class="p">(</span><span class="n">row</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>            <span class="c1"># expected: SourceQueryBusyError</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>            <span class="n">asyncio</span><span class="o">.</span><span class="n">run_coroutine_threadsafe</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="s2">"n"</span><span class="p">,</span> <span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="n">loop</span><span class="p">)</span><span class="o">.</span><span class="n">result</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a>        <span class="k">await</span> <span class="n">s</span><span class="o">.</span><span class="n">source_visit</span><span class="p">(</span><span class="s2">"n"</span><span class="p">,</span> <span class="n">visit</span><span class="p">,</span> <span class="n">max_rows</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a>
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="n">asyncio</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">main</span><span class="p">())</span>
+</code></pre></div>
 <h2 id="version-requirement">Version requirement<a class="headerlink" href="#version-requirement" title="Permanent link">&para;</a></h2>
 <p>The visit entry points first ship in wirelog 0.73.0. The PyreWire loader
 still accepts wirelog 0.52.0 and newer, so on an older runtime the package
