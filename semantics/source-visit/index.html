@@ -1078,6 +1078,8 @@
 
 
 <h1 id="source-visit">Source visit<a class="headerlink" href="#source-visit" title="Permanent link">&para;</a></h1>
+<!-- docs-test: requires source_visit -->
+
 <p><code>EasySession.source_visit</code> and <code>Session.source_visit</code> (wirelog &gt;= 0.73.0)
 pass the <strong>host source</strong> of a relation to a Python callback, one row at a
 time, without evaluating anything. <code>source_rows</code> collects the same rows
@@ -1121,12 +1123,13 @@ or <code>symbol</code>/<code>string</code>, and the program must contain no inli
 it. Otherwise the call raises:</p>
 <ul>
 <li><code>SourceQueryUnsupportedError</code> for other column types (for example
-  <code>float</code> or <code>int32</code>), a relation with inline facts, or a session with
-  sealed or cold input;</li>
+  <code>float</code> or <code>int32</code>), a zero-width relation (<code>.decl z()</code>), a relation
+  with inline facts, or a session with sealed or cold input;</li>
 <li><code>SourceQueryUnknownRelationError</code> for an undeclared name, or a name
   starting with <code>$</code> or <code>__</code>.</li>
 </ul>
-<p>A failure is never reported as an empty result.</p>
+<p>A failure is never reported as an empty result. The zero-width case
+holds for both session classes, before and after the session is built.</p>
 <h2 id="the-max_rows-bound">The <code>max_rows</code> bound<a class="headerlink" href="#the-max_rows-bound" title="Permanent link">&para;</a></h2>
 <p><code>max_rows</code> is required and has no default. It bounds the rows visited:</p>
 <ul>
@@ -1168,8 +1171,8 @@ thread while the call is in progress.</p>
 <p>While the callback runs, wirelog reserves the session. Every mutating,
 evaluating or closing method of <strong>that</strong> session, and a nested
 <code>source_visit</code>, raises <code>SourceQueryBusyError</code> and changes nothing.
-<code>EasySession.intern</code>, <code>seed_intern</code>, <code>preview_inline_facts</code>, and other
-sessions stay usable.</p>
+<code>EasySession.intern</code>, <code>Session.seed_intern</code>, <code>preview_inline_facts</code>,
+and other sessions stay usable.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyrewire</span><span class="w"> </span><span class="kn">import</span> <span class="n">EasySession</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="k">with</span> <span class="n">EasySession</span><span class="p">(</span><span class="s2">".decl n(a: int64)</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">s</span><span class="p">:</span>

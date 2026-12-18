@@ -1056,6 +1056,8 @@
 
 
 <h1 id="source-inspection">Source inspection<a class="headerlink" href="#source-inspection" title="Permanent link">&para;</a></h1>
+<!-- docs-test: requires source_inspection -->
+
 <p><code>source_count</code>, <code>source_key_exists</code>, <code>source_validate</code> and
 <code>lookup_symbol</code> (wirelog &gt;= 0.72.0), on both <code>EasySession</code> and
 <code>Session</code>, answer targeted questions about the <strong>host source</strong> of a
@@ -1130,12 +1132,15 @@ reading rows, so the bound does not apply then; see below.)</p>
 <h2 id="supported-relations-and-errors">Supported relations and errors<a class="headerlink" href="#supported-relations-and-errors" title="Permanent link">&para;</a></h2>
 <p>The rules are the same as for a visit: user-declared relations whose
 columns are all <code>int64</code> or <code>symbol</code>/<code>string</code>, with no inline facts in the
-program. Other relations raise <code>SourceQueryUnsupportedError</code>; undeclared
-names, and names starting with <code>$</code> or <code>__</code>, raise
+program. Other relations, including a zero-width relation
+(<code>.decl z()</code>), raise <code>SourceQueryUnsupportedError</code> in both session
+classes; undeclared names, and names starting with <code>$</code> or <code>__</code>, raise
 <code>SourceQueryUnknownRelationError</code>. A row of the wrong width, or a
 <code>symbol</code> lane holding an id that was never interned, raises the base
 <code>SourceQueryError</code> with <code>status == SourceQueryStatus.INVALID_ARGUMENT</code>.
-A failure is never reported as 0 or <code>False</code>.</p>
+A failure is never reported as 0 or <code>False</code>. <code>source_count</code> cannot
+express the empty row of a zero-width relation: an empty <code>row</code> raises
+<code>ValueError</code> before reaching wirelog.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyrewire</span><span class="w"> </span><span class="kn">import</span> <span class="n">EasySession</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="k">with</span> <span class="n">EasySession</span><span class="p">(</span><span class="s1">'.decl color(name: symbol)</span><span class="se">\n</span><span class="s1">color("red").</span><span class="se">\n</span><span class="s1">'</span><span class="p">)</span> <span class="k">as</span> <span class="n">s</span><span class="p">:</span>
