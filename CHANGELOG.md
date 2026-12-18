@@ -46,6 +46,7 @@ wirelog floor and a validated wirelog ref (see
   `wirelog_session_source_visit` relative to 0.72.0, removes no exports,
   and keeps the library SONAME, so no PyreWire code stops supporting
   `0.52.0`.
+- Update wheel and release workflows to `pypa/cibuildwheel@v4.4.0`.
 
 ## [1.1.4] - 2026-11-25
 
