@@ -21,6 +21,12 @@ This example shows:
    the callback runs, so `insert` there raises `SourceQueryBusyError`.
    (Closing the session there would abort the process in C; PyreWire
    refuses it the same way.)
+6. `AsyncEasySession.source_visit`: the callback is a plain function
+   that runs on the proxy's worker thread, not on the event loop. It
+   can stop early the same way. Calling the same proxy from inside it
+   (here through `asyncio.run_coroutine_threadsafe`) raises
+   `SourceQueryBusyError` instead of deadlocking, because that call
+   would queue behind the visit it is waiting in.
 
 Requires wirelog 0.73.0 or newer; older engines raise
 `WirelogVersionError`.
@@ -28,9 +34,16 @@ Requires wirelog 0.73.0 or newer; older engines raise
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from typing import Any
 
-from pyrewire import EasySession, SourceQueryBusyError, SourceQueryWorkLimitError
+from pyrewire import (
+    AsyncEasySession,
+    EasySession,
+    SourceQueryBusyError,
+    SourceQueryWorkLimitError,
+)
 
 SRC = """
 .decl edge(a: symbol, b: symbol)
@@ -44,6 +57,36 @@ EDGES = [("a", "b"), ("b", "c"), ("c", "d"), ("d", "e")]
 # Generous bound for the small relations here; real code should pick a
 # bound that matches what it is prepared to scan.
 MAX_ROWS = 1_000
+
+
+async def _async_visit() -> dict[str, Any]:
+    loop = asyncio.get_running_loop()
+    async with AsyncEasySession(SRC) as s:
+        for edge in EDGES:
+            await s.insert("edge", list(edge))
+        threads: list[str] = []
+        refused: list[str] = []
+
+        def visit(row: tuple[object, ...]) -> bool:
+            threads.append(threading.current_thread().name)
+            try:
+                # Bound every wait from inside a callback.
+                asyncio.run_coroutine_threadsafe(s.insert("edge", ["e", "f"]), loop).result(5)
+            except SourceQueryBusyError as exc:
+                refused.append(type(exc).__name__)
+            return False  # stop after the first row
+
+        result = await s.source_visit("edge", visit, max_rows=MAX_ROWS)
+        # After the visit returns, the proxy accepts writes again.
+        await s.insert("edge", ["e", "f"])
+        rows = await s.source_rows("edge", max_rows=MAX_ROWS)
+    return {
+        "async_visited": result.visited,
+        "async_complete": result.complete,
+        "async_on_worker": bool(threads) and threads[0].startswith("pyrewire-async"),
+        "async_refused_reentry": refused[0] if refused else None,
+        "async_rows_after": len(rows),
+    }
 
 
 def run() -> dict[str, Any]:
@@ -101,6 +144,7 @@ def run() -> dict[str, Any]:
         "early_stop_complete": result.complete,
         "work_limit_visited": work_limit_visited,
         "refused_mutation": refused[0] if refused else None,
+        **asyncio.run(_async_visit()),
     }
 
 
