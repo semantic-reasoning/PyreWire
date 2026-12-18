@@ -212,6 +212,13 @@ def test_source_visit_example_separates_host_source_from_model() -> None:
     assert out["early_stop_complete"] is False
     assert out["work_limit_visited"] == 2
     assert out["refused_mutation"] == "SourceQueryBusyError"
+    # 6. The async proxy: one callback on the worker thread, early stop,
+    # re-entry refused, and writes accepted again afterwards.
+    assert out["async_visited"] == 1
+    assert out["async_complete"] is False
+    assert out["async_on_worker"] is True
+    assert out["async_refused_reentry"] == "SourceQueryBusyError"
+    assert out["async_rows_after"] == len(out["edge_rows"]) + 1
 
 
 def test_source_inspection_example_counts_without_interning() -> None:
