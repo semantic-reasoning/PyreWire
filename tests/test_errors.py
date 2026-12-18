@@ -269,6 +269,30 @@ def test_source_status_visit_message_unchanged_by_default():
     assert str(info.value) == "source query on 'r' failed: UNSUPPORTED"
 
 
+def test_source_status_detail_is_appended():
+    with pytest.raises(SourceQueryBusyError) as info:
+        raise_for_source_status(
+            int(SourceQueryStatus.BUSY),
+            relation="edge",
+            visited=0,
+            max_rows=10,
+            operation="source_count",
+            detail="while looking up symbol 'a'",
+        )
+    assert str(info.value) == "source_count on 'edge' failed: BUSY (while looking up symbol 'a')"
+    assert (info.value.relation, info.value.max_rows) == ("edge", 10)
+
+
+@pytest.mark.parametrize("operation", ["visit", "source_count", "lookup_symbol"])
+def test_source_status_detail_none_changes_nothing(operation):
+    kwargs = dict(relation="r", visited=0, max_rows=1, operation=operation)
+    with pytest.raises(SourceQueryError) as plain:
+        raise_for_source_status(int(SourceQueryStatus.UNSUPPORTED), **kwargs)
+    with pytest.raises(SourceQueryError) as explicit:
+        raise_for_source_status(int(SourceQueryStatus.UNSUPPORTED), detail=None, **kwargs)
+    assert str(explicit.value) == str(plain.value)
+
+
 # --- pickle / copy round-trips (#209) ---------------------------------------
 
 
