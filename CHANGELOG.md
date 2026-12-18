@@ -35,7 +35,10 @@ wirelog floor and a validated wirelog ref (see
   `AsyncSession` gain these four plus `source_rows`. See
   `examples/source_inspection.py` and the Source inspection semantics
   page. These calls need wirelog 0.72.0 or newer and raise
-  `WirelogVersionError` on an older runtime. (#208)
+  `WirelogVersionError` on an older runtime. A symbol lookup that fails
+  while `source_count` or `source_key_exists` encodes a row is reported
+  under that call's name, relation and `max_rows`, and the message names
+  the symbol. (#208, #215)
 - A declared zero-width relation (`.decl z()`) is outside the inspected
   subset: `EasySession` and `Session` both raise
   `SourceQueryUnsupportedError` for it from `source_visit`,

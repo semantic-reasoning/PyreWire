@@ -658,3 +658,109 @@ def test_zero_width_count_is_unsupported_and_empty_row_is_rejected(zero):
     # sent to wirelog at all.
     with pytest.raises(ValueError):
         zero.source_count("z", (), max_rows=BIG)
+
+
+# --- lookup failures while encoding a row (#215) ----------------------------
+
+
+@pytest.fixture(params=["easy", "session"])
+def either(request):
+    if request.param == "easy":
+        s = EasySession(EASY_SRC)
+        yield s, "wirelog_easy_"
+        s.close()
+    else:
+        prog = Program.from_string(ADV_SRC)
+        s = Session(prog)
+        yield s, "wirelog_session_"
+        s.close()
+        prog.close()
+
+
+def _status_name(status):
+    try:
+        return SourceQueryStatus(status).name
+    except ValueError:
+        return f"status {status}"
+
+
+def _patch_lookup(monkeypatch, prefix, statuses):
+    """Make `*_lookup_symbol` return `statuses` in turn (last one repeats).
+
+    Only the lookup is patched: a call that skipped the lookup would reach
+    the real count / key_exists entry points and not raise.
+    """
+    seen = []
+
+    def fake(handle, text_b, out_id, found):
+        seen.append(text_b)
+        return statuses[min(len(seen) - 1, len(statuses) - 1)]
+
+    monkeypatch.setattr(LIB, prefix + "lookup_symbol", fake)
+    return seen
+
+
+_PROBES = {
+    "source_count": lambda s: s.source_count("num", ["alice", 2], max_rows=BIG),
+    "source_key_exists": lambda s: s.source_key_exists("num", "alice", max_rows=BIG),
+}
+
+
+@pytest.mark.parametrize("op", sorted(_PROBES))
+@pytest.mark.parametrize("status", _STATUSES)
+def test_lookup_failure_names_the_calling_operation(either, monkeypatch, op, status):
+    session, prefix = either
+    _patch_lookup(monkeypatch, prefix, [status])
+    with pytest.raises(SourceQueryError) as info:
+        _PROBES[op](session)
+    exc = info.value
+    assert int(exc.status) == status
+    assert exc.relation == "num"
+    assert exc.max_rows == BIG
+    assert exc.visited == 0
+    assert str(exc).startswith(f"{op} on 'num' failed: {_status_name(status)}")
+    assert str(exc).endswith("(while looking up symbol 'alice')")
+
+
+@pytest.mark.parametrize("status", _STATUSES)
+def test_direct_lookup_failure_is_unchanged(either, monkeypatch, status):
+    session, prefix = either
+    _patch_lookup(monkeypatch, prefix, [status])
+    with pytest.raises(SourceQueryError) as info:
+        session.lookup_symbol("alice")
+    # Byte-for-byte what a direct lookup failure said before #215
+    # (WORK_LIMIT keeps its existing max_rows note).
+    expected = f"lookup_symbol failed: {_status_name(status)}"
+    if status == int(SourceQueryStatus.WORK_LIMIT):
+        expected += " (max_rows=None; call again with a larger bound)"
+    assert str(info.value) == expected
+    assert info.value.relation == ""
+    assert info.value.max_rows is None
+
+
+def test_lookup_failure_names_the_failing_value(either, monkeypatch):
+    session, prefix = either
+    ok, busy = int(SourceQueryStatus.OK), int(SourceQueryStatus.BUSY)
+    seen = _patch_lookup(monkeypatch, prefix, [ok, busy])
+    with pytest.raises(SourceQueryBusyError) as info:
+        session.source_count("num", ["alice", "bob"], max_rows=BIG)
+    assert seen == [b"alice", b"bob"]
+    assert "'bob'" in str(info.value)
+    assert "'alice'" not in str(info.value)
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("a" * 32, repr("a" * 32)),
+        ("a" * 100, repr("a" * 32) + "..."),
+        # The cut happens before repr, so an escape is never split.
+        ("a" * 31 + "\x7f" + "b" * 10, repr("a" * 31 + "\x7f") + "..."),
+    ],
+)
+def test_lookup_failure_truncates_long_symbols(either, monkeypatch, text, shown):
+    session, prefix = either
+    _patch_lookup(monkeypatch, prefix, [int(SourceQueryStatus.BUSY)])
+    with pytest.raises(SourceQueryBusyError) as info:
+        session.source_key_exists("num", text, max_rows=BIG)
+    assert str(info.value).endswith(f"(while looking up symbol {shown})")
