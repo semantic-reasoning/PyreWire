@@ -20,40 +20,145 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
-from collections.abc import Sequence
+import contextvars
+import threading
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import TracebackType
 from typing import Any
 
+from ._core.errors import SourceQueryBusyError
+from ._ffi._enums import SourceQueryStatus
 from .batch import BatchProgram, Result
 from .program import Program
-from .session import EasySession, Session
+from .session import EasySession, Session, SourceRowVisitor, SourceVisitResult
 
 # The proxies mirror a subset of the synchronous classes; `step` /
-# `snapshot` on AsyncEasySession and the callback-taking methods
-# (`source_visit`, delta callbacks) are not mirrored. The host source
-# inspection calls (#208) are: `source_rows`, `source_count`,
-# `source_key_exists`, `source_validate` and `lookup_symbol` run on the
-# worker thread like every other call.
+# `snapshot` on AsyncEasySession and the delta callbacks are not
+# mirrored. The host source calls are: `source_visit` (#217), and
+# `source_rows`, `source_count`, `source_key_exists`, `source_validate`
+# and `lookup_symbol` (#208), which run on the worker thread like every
+# other call.
+
+
+class _VisitFrame:
+    """One running `source_visit` on a proxy, as seen by its callback."""
+
+    __slots__ = ("proxy", "relation", "active")
+
+    def __init__(self, proxy: _AsyncProxyBase, relation: str) -> None:
+        self.proxy = proxy
+        self.relation = relation
+        self.active = True
+
+
+# The visits whose callback the current code runs inside. It is set on
+# the worker thread around the sync visit and travels with the context
+# into whatever the callback starts: `run_coroutine_threadsafe` tasks,
+# `asyncio.run` on the worker, `call_soon_threadsafe` callbacks. A frame
+# goes inactive when its visit returns, so a task started from the
+# callback is not refused once the visit is over.
+_VISITING: contextvars.ContextVar[tuple[_VisitFrame, ...]] = contextvars.ContextVar(
+    "pyrewire_async_visiting", default=()
+)
 
 
 class _AsyncProxyBase:
     """Run every call on a dedicated single-worker executor."""
 
-    __slots__ = ("_pool", "_closed", "_shutdown")
+    __slots__ = ("_pool", "_closed", "_shutdown", "_worker")
 
     def __init__(self) -> None:
+        # The worker's thread id, recorded by the pool's initializer. The
+        # initializer closes over this box, not over `self`: the worker
+        # thread keeps its initializer alive, and a reference to the
+        # proxy would keep an unclosed proxy, its pool and its session
+        # from ever being collected.
+        worker: list[int] = []
+        self._worker = worker
         self._pool = concurrent.futures.ThreadPoolExecutor(
-            max_workers=1, thread_name_prefix="pyrewire-async"
+            max_workers=1,
+            thread_name_prefix="pyrewire-async",
+            initializer=lambda: worker.append(threading.get_ident()),
         )
         self._closed: bool = False
         self._shutdown: asyncio.Future[None] | None = None
 
-    async def _call(self, fn: Any, /, *args: Any, **kw: Any) -> Any:
+    def _refuse_reentry(self, op: str, *, closing: bool = False) -> None:
+        """Refuse a call made from inside this proxy's own visit callback.
+
+        The callback runs on the proxy's only worker thread, so a call
+        queued from there would wait behind the visit that is waiting
+        for it. Refusing before anything is queued turns that deadlock
+        into an immediate `SourceQueryBusyError`.
+        """
+        if self._closed and not closing:
+            return  # the closed pool reports it
+        relation: str | None = None
+        for frame in _VISITING.get():
+            if frame.proxy is self and frame.active:
+                relation = frame.relation
+                break
+        if relation is None and threading.get_ident() in self._worker:
+            relation = ""
+        if relation is None:
+            return
+        raise SourceQueryBusyError(
+            f"{type(self).__name__}.{op} is not allowed from inside this proxy's "
+            f"source_visit callback (relation {relation!r}): the callback runs on "
+            f"the proxy's only worker thread, so waiting for this call would "
+            f"deadlock. Call it after source_visit returns.",
+            status=SourceQueryStatus.BUSY,
+            relation=relation,
+            visited=0,
+            max_rows=None,
+        )
+
+    async def _submit(
+        self,
+        job: Callable[[], Any],
+        *,
+        op: str,
+        context: contextvars.Context | None = None,
+    ) -> Any:
+        self._refuse_reentry(op)
         loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(self._pool, lambda: fn(*args, **kw))
+        runner: Callable[[], Any] = job if context is None else (lambda: context.run(job))
+        return await loop.run_in_executor(self._pool, runner)
+
+    async def _call(self, fn: Any, /, *args: Any, **kw: Any) -> Any:
+        return await self._submit(lambda: fn(*args, **kw), op=getattr(fn, "__name__", "call"))
+
+    async def _source_visit(
+        self,
+        inner: EasySession | Session,
+        relation: str,
+        visit: SourceRowVisitor,
+        max_rows: int,
+    ) -> SourceVisitResult:
+        frame = _VisitFrame(self, relation)
+
+        def job() -> SourceVisitResult:
+            token = _VISITING.set(_VISITING.get() + (frame,))
+            try:
+                return inner.source_visit(relation, visit, max_rows=max_rows)
+            finally:
+                frame.active = False
+                _VISITING.reset(token)
+
+        # Run in a copy of the caller's context, as asyncio.to_thread
+        # does, so nested visits across proxies accumulate frames.
+        result: SourceVisitResult = await self._submit(
+            job, op="source_visit", context=contextvars.copy_context()
+        )
+        return result
 
     async def aclose(self) -> None:
+        if self._shutdown is None or not self._shutdown.done():
+            # Even while another aclose() runs: from inside a visit
+            # callback, waiting for a shutdown that waits for that visit
+            # would deadlock.
+            self._refuse_reentry("aclose", closing=True)
         if self._shutdown is None:
             self._closed = True
             # Wait for the worker off the loop thread: a job still
@@ -69,8 +174,9 @@ class AsyncEasySession(_AsyncProxyBase):
 
     Currently exposes `intern` / `insert` / `remove` / `insert_sym` /
     `remove_sym` / `preview_inline_facts` / `insert_with_dedupe`, and
-    the host source calls `source_rows` / `source_count` /
-    `source_key_exists` / `source_validate` / `lookup_symbol` (#208).
+    the host source calls `source_visit` (#217) and `source_rows` /
+    `source_count` / `source_key_exists` / `source_validate` /
+    `lookup_symbol` (#208).
     `step` / `snapshot` will be added in lockstep with the synchronous
     `EasySession` methods (#10 / #11).
     """
@@ -122,6 +228,45 @@ class AsyncEasySession(_AsyncProxyBase):
     async def insert_with_dedupe(self, relation: str, row: Sequence[Any]) -> bool:
         return bool(await self._call(self._need_inner().insert_with_dedupe, relation, row))
 
+    async def source_visit(
+        self, relation: str, visit: SourceRowVisitor, *, max_rows: int
+    ) -> SourceVisitResult:
+        """Async `EasySession.source_visit`: pass each host source row to `visit`.
+
+        Same contract as the sync method: only ``False`` stops the
+        visit, `SourceQueryWorkLimitError` carries ``exc.visited``, and
+        an exception raised by `visit` (``BaseException`` included)
+        propagates from this call.
+
+        `visit` is a plain function, not a coroutine. It runs on this
+        proxy's worker thread, not on the event loop, so it must not
+        touch loop-bound objects except through
+        ``loop.call_soon_threadsafe`` or
+        ``asyncio.run_coroutine_threadsafe``. Other proxies stay usable
+        from `visit` that way; bound every wait (``.result(timeout)``).
+        Calling this proxy from inside `visit` raises
+        `SourceQueryBusyError` instead of deadlocking, because the call
+        would queue behind the visit. Calls from other tasks during the
+        visit are not refused: they queue and run after it.
+
+        Args:
+            relation: A user-declared relation whose columns are all
+                ``int64`` or ``symbol``/``string``.
+            visit: Row callback, run on the worker thread.
+            max_rows: Maximum number of rows to visit (required).
+
+        Returns:
+            How many rows were visited and whether the visit completed.
+
+        Raises:
+            SourceQueryBusyError: Called from inside a visit callback of
+                this proxy.
+            RuntimeError: Used outside ``async with``, or after the
+                proxy was closed.
+            Exception: Everything the sync `EasySession.source_visit` raises.
+        """
+        return await self._source_visit(self._need_inner(), relation, visit, max_rows)
+
     async def source_rows(self, relation: str, *, max_rows: int) -> list[tuple[object, ...]]:
         """Async `EasySession.source_rows`."""
         rows = await self._call(self._need_inner().source_rows, relation, max_rows=max_rows)
@@ -151,7 +296,12 @@ class AsyncEasySession(_AsyncProxyBase):
 
 class AsyncSession(_AsyncProxyBase):
     """Async proxy around the advanced `Session`. Pass an already-parsed
-    `Program`; the borrow guarantee applies just as in the sync class."""
+    `Program`; the borrow guarantee applies just as in the sync class.
+
+    Mirrors the host source calls `source_visit` (#217) and
+    `source_rows` / `source_count` / `source_key_exists` /
+    `source_validate` / `lookup_symbol` (#208).
+    """
 
     def __init__(self, program: Program, **session_kw: Any) -> None:
         super().__init__()
@@ -201,6 +351,45 @@ class AsyncSession(_AsyncProxyBase):
     async def preview_inline_facts(self, relation: str) -> list[tuple[Any, ...]]:
         rows = await self._call(self._need_inner().preview_inline_facts, relation)
         return list(rows)
+
+    async def source_visit(
+        self, relation: str, visit: SourceRowVisitor, *, max_rows: int
+    ) -> SourceVisitResult:
+        """Async `Session.source_visit`: pass each host source row to `visit`.
+
+        Same contract as the sync method: only ``False`` stops the
+        visit, `SourceQueryWorkLimitError` carries ``exc.visited``, and
+        an exception raised by `visit` (``BaseException`` included)
+        propagates from this call.
+
+        `visit` is a plain function, not a coroutine. It runs on this
+        proxy's worker thread, not on the event loop, so it must not
+        touch loop-bound objects except through
+        ``loop.call_soon_threadsafe`` or
+        ``asyncio.run_coroutine_threadsafe``. Other proxies stay usable
+        from `visit` that way; bound every wait (``.result(timeout)``).
+        Calling this proxy from inside `visit` raises
+        `SourceQueryBusyError` instead of deadlocking, because the call
+        would queue behind the visit. Calls from other tasks during the
+        visit are not refused: they queue and run after it.
+
+        Args:
+            relation: A user-declared relation whose columns are all
+                ``int64`` or ``symbol``/``string``.
+            visit: Row callback, run on the worker thread.
+            max_rows: Maximum number of rows to visit (required).
+
+        Returns:
+            How many rows were visited and whether the visit completed.
+
+        Raises:
+            SourceQueryBusyError: Called from inside a visit callback of
+                this proxy.
+            RuntimeError: Used outside ``async with``, or after the
+                proxy was closed.
+            Exception: Everything the sync `Session.source_visit` raises.
+        """
+        return await self._source_visit(self._need_inner(), relation, visit, max_rows)
 
     async def source_rows(self, relation: str, *, max_rows: int) -> list[tuple[object, ...]]:
         """Async `Session.source_rows`."""
