@@ -40,23 +40,28 @@ from .session import EasySession, Session
 class _AsyncProxyBase:
     """Run every call on a dedicated single-worker executor."""
 
-    __slots__ = ("_pool", "_closed")
+    __slots__ = ("_pool", "_closed", "_shutdown")
 
     def __init__(self) -> None:
         self._pool = concurrent.futures.ThreadPoolExecutor(
             max_workers=1, thread_name_prefix="pyrewire-async"
         )
         self._closed: bool = False
+        self._shutdown: asyncio.Future[None] | None = None
 
     async def _call(self, fn: Any, /, *args: Any, **kw: Any) -> Any:
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(self._pool, lambda: fn(*args, **kw))
 
     async def aclose(self) -> None:
-        if self._closed:
-            return
-        self._closed = True
-        self._pool.shutdown(wait=True)
+        if self._shutdown is None:
+            self._closed = True
+            # Wait for the worker off the loop thread: a job still
+            # running may need the event loop to finish (#217).
+            self._shutdown = asyncio.get_running_loop().run_in_executor(None, self._pool.shutdown)
+        # Shielded, so a cancelled aclose() leaves the shutdown running
+        # and a later aclose() still waits for it.
+        await asyncio.shield(self._shutdown)
 
 
 class AsyncEasySession(_AsyncProxyBase):
