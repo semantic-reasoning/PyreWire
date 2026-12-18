@@ -47,7 +47,7 @@ The host source visit calls (`EasySession.source_visit`,
 (`source_count`, `source_key_exists`, `source_validate`, `lookup_symbol`,
 wirelog >= 0.72.0) return a
 `wirelog_source_query_status_t`, mirrored by
-[`SourceQueryStatus`][pyrewire._ffi._enums.SourceQueryStatus]. Its numbers
+[`SourceQueryStatus`][pyrewire.SourceQueryStatus]. Its numbers
 overlap `wirelog_error_t` (4 is `BUSY` here but `MEMORY` there), so PyreWire
 maps it separately and every non-OK status raises a
 [`SourceQueryError`][pyrewire._core.errors.SourceQueryError]. A failure is
@@ -123,4 +123,4 @@ differ slightly from the table above (e.g. `OK` vs `ok`).
 
 ::: pyrewire._core.errors.SourceQueryWorkLimitError
 
-::: pyrewire._ffi._enums.SourceQueryStatus
+::: pyrewire.SourceQueryStatus
