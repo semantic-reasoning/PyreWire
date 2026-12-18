@@ -18,7 +18,8 @@ not built by these calls (every supported relation is empty then).
 | `source_validate(relation, ncols=None)` | Whether `relation` can be inspected at `ncols` columns (default: the declared width), without reading a row |
 | `lookup_symbol(text)` | The intern id of `text`, or `None`, without interning it |
 
-`AsyncEasySession` and `AsyncSession` mirror all four, plus `source_rows`.
+`AsyncEasySession` and `AsyncSession` mirror all four, plus `source_rows`
+and `source_visit` (see [Async sessions](source-visit.md#async-sessions)).
 
 ## Counting and keys
 
