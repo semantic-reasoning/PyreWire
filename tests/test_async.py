@@ -649,3 +649,63 @@ def test_async_source_visit_after_close_raises_runtime_error():
             await s.source_visit("num", lambda row: None, max_rows=10)
 
     asyncio.run(run())
+
+
+async def _start_blocked_visit(s, calls, gate):
+    """Start a visit over 3 rows whose first callback blocks on `gate`.
+
+    Returns the task once the first callback is running.
+    """
+    loop = asyncio.get_running_loop()
+    for i in range(3):
+        await s.insert("num", [i, i])
+    entered = threading.Event()
+
+    def visit(row: object) -> None:
+        calls.append(row)
+        entered.set()
+        assert gate.wait(_WAIT)
+
+    task = asyncio.ensure_future(s.source_visit("num", visit, max_rows=10))
+    assert await loop.run_in_executor(None, entered.wait, _WAIT)
+    return task
+
+
+def test_async_source_visit_stops_at_the_next_row_when_cancelled():
+    _needs("has_source_visit_api")
+
+    async def run() -> None:
+        async with AsyncEasySession(_INSPECT_SRC) as s:
+            calls: list[object] = []
+            gate = threading.Event()
+            task = await _start_blocked_visit(s, calls, gate)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            gate.set()
+            # Queued behind the visit, so the visit has ended by now.
+            assert len(await s.source_rows("num", max_rows=10)) == 3
+            assert len(calls) == 1
+
+    asyncio.run(run())
+
+
+def test_async_source_visit_stops_when_a_timeout_expires():
+    _needs("has_source_visit_api")
+
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+        async with AsyncEasySession(_INSPECT_SRC) as s:
+            calls: list[object] = []
+            gate = threading.Event()
+            with pytest.raises(TimeoutError):
+                async with asyncio.timeout(None) as cm:
+                    task = await _start_blocked_visit(s, calls, gate)
+                    # The deadline passes only once the callback runs.
+                    cm.reschedule(loop.time())
+                    await task
+            gate.set()
+            assert len(await s.source_rows("num", max_rows=10)) == 3
+            assert len(calls) == 1
+
+    asyncio.run(run())

@@ -137,20 +137,32 @@ class _AsyncProxyBase:
         max_rows: int,
     ) -> SourceVisitResult:
         frame = _VisitFrame(self, relation)
+        # Set once the awaiting coroutine is done, normally or not. A
+        # cancelled await cannot stop the job already running on the
+        # worker, so the visit stops itself at the next row instead.
+        stop = threading.Event()
+
+        def guarded(row: tuple[object, ...]) -> object:
+            if stop.is_set():
+                return False
+            return visit(row)
 
         def job() -> SourceVisitResult:
             token = _VISITING.set(_VISITING.get() + (frame,))
             try:
-                return inner.source_visit(relation, visit, max_rows=max_rows)
+                return inner.source_visit(relation, guarded, max_rows=max_rows)
             finally:
                 frame.active = False
                 _VISITING.reset(token)
 
         # Run in a copy of the caller's context, as asyncio.to_thread
         # does, so nested visits across proxies accumulate frames.
-        result: SourceVisitResult = await self._submit(
-            job, op="source_visit", context=contextvars.copy_context()
-        )
+        try:
+            result: SourceVisitResult = await self._submit(
+                job, op="source_visit", context=contextvars.copy_context()
+            )
+        finally:
+            stop.set()
         return result
 
     async def aclose(self) -> None:
@@ -248,6 +260,11 @@ class AsyncEasySession(_AsyncProxyBase):
         `SourceQueryBusyError` instead of deadlocking, because the call
         would queue behind the visit. Calls from other tasks during the
         visit are not refused: they queue and run after it.
+
+        Cancelling the awaiting task (or an expiring ``asyncio.timeout``)
+        cannot interrupt a callback that is already running; the visit
+        stops before the next row instead, and its late result or
+        exception is dropped. Side effects `visit` already had stay.
 
         Args:
             relation: A user-declared relation whose columns are all
@@ -372,6 +389,11 @@ class AsyncSession(_AsyncProxyBase):
         `SourceQueryBusyError` instead of deadlocking, because the call
         would queue behind the visit. Calls from other tasks during the
         visit are not refused: they queue and run after it.
+
+        Cancelling the awaiting task (or an expiring ``asyncio.timeout``)
+        cannot interrupt a callback that is already running; the visit
+        stops before the next row instead, and its late result or
+        exception is dropped. Side effects `visit` already had stay.
 
         Args:
             relation: A user-declared relation whose columns are all

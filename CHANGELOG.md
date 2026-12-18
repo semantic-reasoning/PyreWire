@@ -46,7 +46,8 @@ wirelog floor and a validated wirelog ref (see
   from inside the callback, for example through
   `asyncio.run_coroutine_threadsafe(...).result()`, raises
   `SourceQueryBusyError` instead of deadlocking; calls from other tasks
-  queue behind the visit. (#217)
+  queue behind the visit. Cancelling the awaiting task stops the visit
+  before its next row. (#217)
 - A declared zero-width relation (`.decl z()`) is outside the inspected
   subset: `EasySession` and `Session` both raise
   `SourceQueryUnsupportedError` for it from `source_visit`,
