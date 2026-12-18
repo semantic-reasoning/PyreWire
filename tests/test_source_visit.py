@@ -656,3 +656,54 @@ def test_session_close_inside_callback_is_refused_in_child():
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.startswith("SourceQueryBusyError:")
     assert "Session.close" in proc.stdout
+
+
+# --- zero-width relations (#209) --------------------------------------------
+
+ZERO_SRC = """\
+.decl z()
+.decl num(a: int64, b: int64)
+.decl out(a: int64, b: int64)
+out(X, Y) :- num(X, Y).
+"""
+
+
+@pytest.fixture(params=["easy", "session"])
+def zero(request):
+    if request.param == "easy":
+        s = EasySession(ZERO_SRC)
+        yield s
+        s.close()
+    else:
+        prog = Program.from_string(ZERO_SRC)
+        s = Session(prog)
+        yield s
+        s.close()
+        prog.close()
+
+
+def _assert_zero_width_unsupported(session):
+    calls = []
+    with pytest.raises(SourceQueryUnsupportedError) as info:
+        session.source_visit("z", calls.append, max_rows=BIG)
+    assert info.value.status is SourceQueryStatus.UNSUPPORTED
+    assert info.value.relation == "z"
+    assert info.value.visited == 0
+    assert calls == []
+    with pytest.raises(SourceQueryUnsupportedError):
+        session.source_rows("z", max_rows=BIG)
+
+
+def test_zero_width_relation_is_unsupported_in_every_state(zero):
+    # Before the session is built.
+    _assert_zero_width_unsupported(zero)
+    # After a mutation of another relation.
+    zero.insert("num", [1, 2] if isinstance(zero, EasySession) else [[1, 2]])
+    _assert_zero_width_unsupported(zero)
+    # After evaluation.
+    zero.step()
+    _assert_zero_width_unsupported(zero)
+    # An undeclared name is still reported as unknown, so width 0 (which
+    # would mask UNKNOWN_RELATION) is never sent.
+    with pytest.raises(SourceQueryUnknownRelationError):
+        zero.source_rows("nope", max_rows=BIG)

@@ -234,3 +234,15 @@ def test_async_source_errors_propagate():
                 await s.source_count("nope", [1], max_rows=10)
 
     asyncio.run(run())
+
+
+def test_async_zero_width_visit_is_unsupported():
+    _needs("has_source_visit_api")
+    from pyrewire import SourceQueryUnsupportedError
+
+    async def run() -> None:
+        async with AsyncEasySession(".decl z()\n.decl num(a: int64)\n") as s:
+            with pytest.raises(SourceQueryUnsupportedError):
+                await s.source_rows("z", max_rows=10)
+
+    asyncio.run(run())

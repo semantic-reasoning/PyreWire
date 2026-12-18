@@ -36,6 +36,12 @@ wirelog floor and a validated wirelog ref (see
   `examples/source_inspection.py` and the Source inspection semantics
   page. These calls need wirelog 0.72.0 or newer and raise
   `WirelogVersionError` on an older runtime. (#208)
+- A declared zero-width relation (`.decl z()`) is outside the inspected
+  subset: `EasySession` and `Session` both raise
+  `SourceQueryUnsupportedError` for it from `source_visit`,
+  `source_rows`, `source_validate`, `source_key_exists`, and
+  `source_count` with a non-empty row. An empty `source_count` row
+  raises `ValueError` before reaching wirelog. (#209)
 
 ### Changed
 - The current development pin for bundled and validated wirelog builds

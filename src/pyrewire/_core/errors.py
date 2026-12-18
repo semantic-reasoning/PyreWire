@@ -299,8 +299,9 @@ class SourceQueryUnsupportedError(SourceQueryError):
     outside the inspected subset.
 
     Typical causes are a column that is not scalar ``int64`` or
-    ``symbol``/``string`` (for example a ``float``), inline facts for the
-    relation in the program, or a session with sealed or cold input.
+    ``symbol``/``string`` (for example a ``float``), a zero-width relation
+    (``.decl z()``), inline facts for the relation in the program, or a
+    session with sealed or cold input.
     """
 
 
