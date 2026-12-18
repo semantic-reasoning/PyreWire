@@ -764,3 +764,39 @@ def test_lookup_failure_truncates_long_symbols(either, monkeypatch, text, shown)
     with pytest.raises(SourceQueryBusyError) as info:
         session.source_key_exists("num", text, max_rows=BIG)
     assert str(info.value).endswith(f"(while looking up symbol {shown})")
+
+
+# --- the unknown-symbol short-circuit names the calling operation (#215) ----
+
+_SHORT_CIRCUIT = {
+    # A str the session never interned skips the C query and only
+    # validates the relation; a failure there is still this call's.
+    "source_count": lambda s, rel: s.source_count(rel, ["never-interned"], max_rows=BIG),
+    "source_key_exists": lambda s, rel: s.source_key_exists(rel, "never-interned", max_rows=BIG),
+}
+
+
+@pytest.mark.parametrize("op", sorted(_SHORT_CIRCUIT))
+def test_short_circuit_unknown_relation_names_the_call(either, op):
+    session, _prefix = either
+    with pytest.raises(SourceQueryUnknownRelationError) as info:
+        _SHORT_CIRCUIT[op](session, "nope")
+    assert str(info.value) == f"{op} on 'nope' failed: UNKNOWN_RELATION"
+    assert (info.value.relation, info.value.max_rows) == ("nope", BIG)
+
+
+def test_short_circuit_wrong_width_names_the_call(either):
+    session, _prefix = either
+    with pytest.raises(SourceQueryError) as info:
+        session.source_count("num", ["never-interned"], max_rows=BIG)
+    assert info.value.status is SourceQueryStatus.INVALID_ARGUMENT
+    assert str(info.value) == "source_count on 'num' failed: INVALID_ARGUMENT"
+    assert info.value.max_rows == BIG
+
+
+def test_direct_validate_failure_is_unchanged(either):
+    session, _prefix = either
+    with pytest.raises(SourceQueryUnknownRelationError) as info:
+        session.source_validate("nope", ncols=1)
+    assert str(info.value) == "source_validate on 'nope' failed: UNKNOWN_RELATION"
+    assert info.value.max_rows is None

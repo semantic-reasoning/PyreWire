@@ -283,8 +283,10 @@ _SYMBOL_SHOWN_CHARS = 32
 class _ProbeContext:
     """The inspection call a probe value is encoded for.
 
-    A symbol lookup that fails while encoding the value is reported
-    under this call's name, relation and row bound.
+    A symbol lookup that fails while encoding the value, and the
+    relation check that replaces the query when a symbol was never
+    interned, are reported under this call's name, relation and row
+    bound.
     """
 
     operation: str
@@ -411,14 +413,34 @@ def _source_lookup(session: Any, text: str, context: _ProbeContext | None = None
     return int(out_id.value) if found.value else None
 
 
-def _source_validate_call(session: Any, relation: str, relation_b: bytes, ncols: int) -> None:
-    """Call ``*_source_validate``; the caller holds `session._serialize()`."""
+def _source_validate_call(
+    session: Any,
+    relation: str,
+    relation_b: bytes,
+    ncols: int,
+    context: _ProbeContext | None = None,
+) -> None:
+    """Call ``*_source_validate``; the caller holds `session._serialize()`.
+
+    A non-OK status is reported as a failure of `source_validate` itself
+    when `context` is None, else as a failure of ``context.operation``,
+    whose unknown-symbol short-circuit validates instead of querying.
+    """
     status = _source_fn(session, "source_validate")(
         session._handle, relation_b, ctypes.c_uint32(ncols)
     )
-    raise_for_source_status(
-        int(status), relation=relation, visited=0, max_rows=None, operation="source_validate"
-    )
+    if context is None:
+        raise_for_source_status(
+            int(status), relation=relation, visited=0, max_rows=None, operation="source_validate"
+        )
+    else:
+        raise_for_source_status(
+            int(status),
+            relation=relation,
+            visited=0,
+            max_rows=context.max_rows,
+            operation=context.operation,
+        )
 
 
 def _inspection_prelude(session: Any, op: str, relation: str) -> bytes:
@@ -448,7 +470,7 @@ def _run_source_count(
             # only for a relation the call is valid for, at the width
             # the caller passed: a failure is never absence. (A str on
             # an int64 column stands for its future id; documented.)
-            _source_validate_call(session, relation, relation_b, len(encoded))
+            _source_validate_call(session, relation, relation_b, len(encoded), context)
             return 0
         arr = (ctypes.c_int64 * len(lanes))(*lanes)
         out = ctypes.c_uint64(0)
@@ -483,9 +505,10 @@ def _run_source_key_exists(
     bound = _validate_max_rows(max_rows)
     relation_b = _inspection_prelude(session, "source_key_exists", relation)
     with session._serialize():
-        lane = encode(key, _ProbeContext("source_key_exists", relation, bound))
+        context = _ProbeContext("source_key_exists", relation, bound)
+        lane = encode(key, context)
         if lane is None:
-            _source_validate_call(session, relation, relation_b, width())
+            _source_validate_call(session, relation, relation_b, width(), context)
             return False
         out = ctypes.c_bool(False)
         status = _source_fn(session, "source_key_exists")(
