@@ -113,10 +113,10 @@ def test_count_wrong_width_raises(easy):
 
 def test_unknown_symbol_counts_zero_without_interning(easy):
     easy.insert("edge", ["a", "b"])
-    size = easy._intern.size()
     assert easy.source_count("edge", ["ghost", "b"], max_rows=BIG) == 0
+    # Asked of the C intern table (EasySession._intern is only a Python
+    # cache that inspection never touches): still not interned.
     assert easy.lookup_symbol("ghost") is None
-    assert easy._intern.size() == size
 
 
 def test_unknown_symbol_still_validates_width(easy):
@@ -149,16 +149,26 @@ def test_unknown_symbol_skips_other_lanes(easy):
 
 def test_str_on_int64_column_stands_for_its_future_id(easy):
     # Documented caveat: on an int64 column a str stands for its intern
-    # id, as in insert(). Before interning the answer is 0 / False; it
-    # changes once the string is interned, with no change to the source.
+    # id, as in insert(). Before interning the answer is 0 / False; once
+    # the string is interned it is the answer for that id. No assumption
+    # is made about which id the engine hands out.
     for i in range(50):
         easy.insert("num", [i, 0])
     assert easy.lookup_symbol("ghost-int") is None
     assert easy.source_count("num", ["ghost-int", 0], max_rows=BIG) == 0
     assert easy.source_key_exists("num", "ghost-int", max_rows=BIG) is False
     sid = easy.intern("ghost-int")
-    assert 0 <= sid < 50
-    assert easy.source_count("num", ["ghost-int", 0], max_rows=BIG) == 1
+    # With the source unchanged, the str now answers exactly as its id.
+    assert easy.source_count("num", ["ghost-int", 0], max_rows=BIG) == easy.source_count(
+        "num", [sid, 0], max_rows=BIG
+    )
+    assert easy.source_key_exists("num", "ghost-int", max_rows=BIG) is easy.source_key_exists(
+        "num", sid, max_rows=BIG
+    )
+    # And a row holding that id is found through the str.
+    before = easy.source_count("num", [sid, 0], max_rows=BIG)
+    easy.insert("num", [sid, 0])
+    assert easy.source_count("num", ["ghost-int", 0], max_rows=BIG) == before + 1
     assert easy.source_key_exists("num", "ghost-int", max_rows=BIG) is True
 
 
@@ -195,11 +205,11 @@ def test_key_exists_false_needs_full_scan(easy):
 
 def test_key_exists_symbols(easy):
     easy.insert("edge", ["a", "b"])
-    size = easy._intern.size()
     assert easy.source_key_exists("edge", "a", max_rows=BIG) is True
     assert easy.source_key_exists("edge", "b", max_rows=BIG) is False
     assert easy.source_key_exists("edge", "ghost", max_rows=BIG) is False
-    assert easy._intern.size() == size
+    # Checked in the C intern table, not the Python-side cache.
+    assert easy.lookup_symbol("ghost") is None
 
 
 def test_key_exists_unknown_symbol_still_validates(easy):
