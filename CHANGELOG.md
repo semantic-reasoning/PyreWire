@@ -63,6 +63,10 @@ wirelog floor and a validated wirelog ref (see
 - Update wheel and release workflows to `pypa/cibuildwheel@v4.4.0`.
 
 ### Fixed
+- `aclose()` on the async proxies (`AsyncEasySession`, `AsyncSession`,
+  `AsyncBatchProgram`) waits for the worker thread without blocking the
+  event loop. A job still running on the worker that needs the loop to
+  finish no longer deadlocks with it. (#217)
 - `TypedRowError` can be pickled and copied. Before, `pickle.loads` and
   `copy.copy` raised `TypeError` because the constructor's
   `typed_code` argument is keyword-only, so the error could not be sent

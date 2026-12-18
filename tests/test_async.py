@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import asyncio
+import threading
+import time
 
 import pytest
 
@@ -153,6 +155,65 @@ def test_aclose_idempotent():
         s = AsyncEasySession(".decl x(a: int32)\n")
         await s.aclose()
         await s.aclose()
+
+    asyncio.run(run())
+
+
+def test_aclose_does_not_block_the_event_loop():
+    # aclose() waits for the worker without blocking the loop thread, so
+    # a running job that needs the loop can still finish (#217).
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+        s = AsyncEasySession(".decl x(a: int64)\n")
+        await s.__aenter__()
+        started, gate = threading.Event(), threading.Event()
+
+        def blocker() -> bool:
+            started.set()
+            return gate.wait(5)
+
+        job = asyncio.ensure_future(s._call(blocker))
+        assert await loop.run_in_executor(None, started.wait, 5)
+        closer = asyncio.ensure_future(s.aclose())
+        t0 = time.monotonic()
+        await asyncio.sleep(0.05)  # needs the loop while aclose waits
+        assert time.monotonic() - t0 < 2
+        assert not closer.done()
+        gate.set()
+        assert await asyncio.wait_for(job, 5) is True
+        await asyncio.wait_for(closer, 5)
+        s._inner.close()
+
+    asyncio.run(run())
+
+
+def test_cancelled_aclose_still_lets_a_later_aclose_wait():
+    # Cancelling aclose() must not leave a later aclose() returning while
+    # the worker is still busy (#217).
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+        s = AsyncEasySession(".decl x(a: int64)\n")
+        await s.__aenter__()
+        started, gate = threading.Event(), threading.Event()
+
+        def blocker() -> bool:
+            started.set()
+            return gate.wait(5)
+
+        job = asyncio.ensure_future(s._call(blocker))
+        assert await loop.run_in_executor(None, started.wait, 5)
+        first = asyncio.ensure_future(s.aclose())
+        await asyncio.sleep(0.05)
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        second = asyncio.ensure_future(s.aclose())
+        await asyncio.sleep(0.05)
+        assert not second.done()  # still waiting for the busy worker
+        gate.set()
+        await asyncio.wait_for(second, 5)
+        assert job.done() and job.result() is True
+        s._inner.close()
 
     asyncio.run(run())
 
