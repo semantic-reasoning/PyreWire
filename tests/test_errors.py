@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import copy
 import inspect
+import pickle
 
 import pytest
 
@@ -20,6 +22,7 @@ from pyrewire._core.errors import (
     SourceQueryUnknownRelationError,
     SourceQueryUnsupportedError,
     SourceQueryWorkLimitError,
+    TypedRowError,
     WirelogError,
     WirelogInternError,
     WirelogIOError,
@@ -30,7 +33,7 @@ from pyrewire._core.errors import (
     error_string,
     raise_for_source_status,
 )
-from pyrewire._ffi._enums import ErrorCode, SourceQueryStatus
+from pyrewire._ffi._enums import ErrorCode, SourceQueryStatus, TypedErrorCode
 
 
 def test_check_ok_is_noop():
@@ -264,3 +267,119 @@ def test_source_status_visit_message_unchanged_by_default():
             int(SourceQueryStatus.UNSUPPORTED), relation="r", visited=0, max_rows=1
         )
     assert str(info.value) == "source query on 'r' failed: UNSUPPORTED"
+
+
+# --- pickle / copy round-trips (#209) ---------------------------------------
+
+
+def _error_classes() -> list[type[BaseException]]:
+    """Every exception class defined in `pyrewire._core.errors`."""
+    return sorted(
+        (
+            obj
+            for obj in vars(_errors_module).values()
+            if isinstance(obj, type)
+            and issubclass(obj, BaseException)
+            and obj.__module__ == _errors_module.__name__
+        ),
+        key=lambda cls: cls.__name__,
+    )
+
+
+def _sample(cls: type[BaseException]) -> BaseException:
+    """Build a representative instance of `cls` with every field set."""
+    if issubclass(cls, SourceQueryError):
+        return cls(
+            "source query on 'r' failed: WORK_LIMIT",
+            status=SourceQueryStatus.WORK_LIMIT,
+            relation="r",
+            visited=3,
+            max_rows=3,
+        )
+    if issubclass(cls, TypedRowError):
+        return cls(
+            "typed insert rejected",
+            typed_code=TypedErrorCode.VALUE,
+            row_index=2,
+            column=1,
+            engine_message="lane 1 out of range",
+        )
+    if issubclass(cls, ParseError):
+        return cls("bad token", line=3, column=7, source="prog.dl")
+    return cls("boom")
+
+
+def _round_trips(exc: BaseException) -> list[tuple[str, BaseException]]:
+    out = [
+        (f"pickle-{proto}", pickle.loads(pickle.dumps(exc, protocol=proto)))
+        for proto in range(pickle.HIGHEST_PROTOCOL + 1)
+    ]
+    out.append(("copy", copy.copy(exc)))
+    out.append(("deepcopy", copy.deepcopy(exc)))
+    return out
+
+
+def _assert_same_error(new: BaseException, old: BaseException) -> None:
+    assert type(new) is type(old)
+    assert new.args == old.args
+    assert str(new) == str(old)
+    assert vars(new) == vars(old)
+    assert getattr(new, "code", None) == getattr(old, "code", None)
+
+
+def test_error_classes_are_discovered():
+    names = {cls.__name__ for cls in _error_classes()}
+    assert {"SourceQueryError", "SourceQueryWorkLimitError", "TypedRowError"} <= names
+
+
+@pytest.mark.parametrize("cls", _error_classes(), ids=lambda cls: cls.__name__)
+def test_every_error_round_trips_through_pickle_and_copy(cls):
+    old = _sample(cls)
+    old.add_note("raised in a worker")
+    for how, new in _round_trips(old):
+        _assert_same_error(new, old)
+        assert new.__notes__ == ["raised in a worker"], how
+
+
+@pytest.mark.parametrize(
+    "cls",
+    [cls for cls in _error_classes() if issubclass(cls, SourceQueryError)],
+    ids=lambda cls: cls.__name__,
+)
+def test_source_query_status_member_survives(cls):
+    old = _sample(cls)
+    for how, new in _round_trips(old):
+        assert new.status is SourceQueryStatus.WORK_LIMIT, how
+        assert (new.relation, new.visited, new.max_rows) == ("r", 3, 3), how
+
+
+def test_source_query_raw_status_and_missing_bound_survive():
+    old = SourceQueryError("source query failed: 99", status=99, relation="", max_rows=None)
+    for how, new in _round_trips(old):
+        assert type(new.status) is int, how
+        assert new.status == 99, how
+        assert new.max_rows is None, how
+        assert new.visited == 0, how
+
+
+def test_typed_row_error_fields_survive():
+    old = _sample(TypedRowError)
+    for how, new in _round_trips(old):
+        assert new.typed_code is TypedErrorCode.VALUE, how
+        assert (new.row_index, new.column, new.engine_message) == (
+            2,
+            1,
+            "lane 1 out of range",
+        ), how
+
+
+def test_error_raised_and_caught_round_trips():
+    try:
+        raise_for_source_status(
+            int(SourceQueryStatus.WORK_LIMIT), relation="r", visited=5, max_rows=5
+        )
+    except SourceQueryWorkLimitError as exc:
+        new = pickle.loads(pickle.dumps(exc))
+    assert isinstance(new, SourceQueryWorkLimitError)
+    assert (new.visited, new.max_rows, new.relation) == (5, 5, "r")
+    assert str(new).startswith("source query on 'r' failed: WORK_LIMIT")
