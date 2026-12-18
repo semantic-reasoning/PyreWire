@@ -283,10 +283,11 @@ def test_wheels_workflow_uses_cibuildwheel_action():
     assert any("pypa/cibuildwheel" in s.get("uses", "") for s in steps)
 
 
-def test_wheel_workflows_use_cibuildwheel_v4_3_5():
+def test_wheel_workflows_use_cibuildwheel_v4_4_0():
     for path in (".github/workflows/wheels.yml", ".github/workflows/release.yml"):
         text = _read(path)
-        assert "pypa/cibuildwheel@v4.3.5" in text
+        assert "pypa/cibuildwheel@v4.4.0" in text
+        assert "pypa/cibuildwheel@v4.3.5" not in text
         assert "pypa/cibuildwheel@v4.3.1" not in text
         assert "pypa/cibuildwheel@v4.2.1" not in text
         assert "pypa/cibuildwheel@v4.2.0" not in text
