@@ -1,5 +1,7 @@
 # Source inspection
 
+<!-- docs-test: requires source_inspection -->
+
 `source_count`, `source_key_exists`, `source_validate` and
 `lookup_symbol` (wirelog >= 0.72.0), on both `EasySession` and
 `Session`, answer targeted questions about the **host source** of a
