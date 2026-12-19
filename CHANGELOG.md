@@ -96,6 +96,13 @@ wirelog floor and a validated wirelog ref (see
   `Fraction(10**400)` in an integer column. Object and string arrays and
   infinities in a list raise `ValueError` instead of `OverflowError`.
   (#223)
+- An I/O adapter whose `read()` returns a row or cell that cannot be
+  loaded makes the load fail with `WirelogIOError`. Before, the load
+  succeeded with an empty relation, so the valid rows were lost too, and
+  an integer that does not fit in 64 bits was cut to its low 64 bits. A
+  refused read also no longer leaks its buffer. `read()` may now return a
+  NumPy array or a generator; both loaded as an empty relation in most
+  cases. (#225)
 
 ## [1.1.4] - 2026-11-25
 
