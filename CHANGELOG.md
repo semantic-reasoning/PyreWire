@@ -104,6 +104,17 @@ wirelog floor and a validated wirelog ref (see
   refused read also no longer leaks its buffer. `read()` may now return a
   NumPy array or a generator; both loaded as an empty relation in most
   cases. (#225)
+- When an I/O adapter's `read()` or `validate()` fails, `WirelogIOError`
+  names the adapter, the relation and the reason, and its `__cause__` is
+  the adapter's exception. Before, the message was only `I/O error`, and
+  a failure on the second read of `load_input_files()` raised the base
+  `WirelogError`. `KeyboardInterrupt` and `SystemExit` raised in an
+  adapter now pass through unchanged instead of becoming
+  `WirelogIOError`. (#225)
+- An `IOContext` raises `RuntimeError` when it is used after the callback
+  that received it, because wirelog may have freed the context. An
+  adapter that stored the `ctx` of `validate()` for use in `read()` must
+  use the `ctx` that `read()` receives. (#225)
 
 ## [1.1.4] - 2026-11-25
 
