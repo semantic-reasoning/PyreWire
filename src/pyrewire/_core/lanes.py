@@ -36,12 +36,55 @@ _FLOAT = struct.Struct("<d")
 _BITS = struct.Struct("<Q")
 
 _UINT64_MASK = 0xFFFFFFFFFFFFFFFF
+INT64_MIN = -(2**63)
+INT64_MAX = 2**63 - 1
+
+# `str()` refuses an int of more than 4300 digits, so a longer value is
+# described by its size instead.
+_SHOWN_BITS = 1024
+
+
+def _out_of_range(value: int, lane: str) -> ValueError:
+    bits = value.bit_length()
+    shown = f"{value}" if bits <= _SHOWN_BITS else f"of {bits} bits"
+    return ValueError(f"value {shown} does not fit in {lane} 64-bit lane")
+
+
+def check_int64(value: int) -> int:
+    """Return `value`, refusing an int outside int64.
+
+    ctypes would keep its low 64 bits without an error.
+
+    Raises:
+        ValueError: `value` is outside ``-2**63 .. 2**63 - 1``.
+    """
+    if not INT64_MIN <= value <= INT64_MAX:
+        raise _out_of_range(value, "a signed")
+    return value
+
+
+def _integer_lane(value: int, column_type: ColumnType) -> int:
+    """Encode an int for an integer column, refusing one its lane cannot hold.
+
+    Only the 64-bit lane is checked. A narrower column, such as INT32, is
+    the engine's to judge, and it reports the row and column.
+    """
+    if 0 <= value <= INT64_MAX:  # fits every integer lane as it is
+        return value
+    if column_type in (ColumnType.UINT32, ColumnType.UINT64):
+        if not 0 <= value <= _UINT64_MASK:
+            raise _out_of_range(value, "an unsigned")
+        return value
+    return check_int64(value) & _UINT64_MASK
 
 
 def encode_lane(value: LaneInput, column_type: ColumnType) -> int:
     """Pack one Python value into its 64-bit lane.
 
-    Integer columns take the value's two's-complement bits. A float that
+    Integer columns take the value's two's-complement bits, and refuse an
+    integer outside the 64-bit lane: UINT32 and UINT64 hold
+    ``0 .. 2**64 - 1``, every other integer column ``-2**63 .. 2**63 - 1``.
+    Narrower limits, such as INT32's, are left to the engine. A float that
     names an exact integer (`3.0`) is accepted there; a non-integral one
     is rejected rather than silently truncated.
 
@@ -54,12 +97,13 @@ def encode_lane(value: LaneInput, column_type: ColumnType) -> int:
     binary64 cannot hold, and is refused rather than stored one off.
 
     Raises:
-        ValueError: a float-like value was given for an integer column and
-            it does not name an exactly representable integer.
+        ValueError: an integer column was given a value outside its 64-bit
+            lane, or a float-like value that does not name an exactly
+            representable integer.
         TypeError: a `str`, or a value that is neither integer-like nor
             float-like, was given.
-        OverflowError: the value is too large to convert to a float at
-            all, as `10**400` is.
+        OverflowError: a FLOAT column was given a value too large to
+            convert to a float at all, as `10**400` is.
     """
     # Concrete types first. `isinstance` against a runtime-checkable
     # Protocol probes for attributes and has no negative-result cache, so
@@ -84,17 +128,23 @@ def encode_lane(value: LaneInput, column_type: ColumnType) -> int:
         return bits
 
     if is_int:
-        return value & _UINT64_MASK  # type: ignore[operator]
+        return _integer_lane(value, column_type)  # type: ignore[arg-type]
     if not is_float and isinstance(value, SupportsIndex):
         # `operator.index` enforces that __index__ returned an int, where
         # calling the dunder directly would let a bogus return value reach
-        # the `&` below as some other type.
-        return operator.index(value) & _UINT64_MASK
+        # the range check as some other type.
+        return _integer_lane(operator.index(value), column_type)
 
     # Float-like heading for an integer column: accept it only when it
     # names an exact integer, and only when converting through float did
     # not already lose the value.
-    as_float = _as_float(value)
+    try:
+        as_float = _as_float(value)
+    except OverflowError as exc:
+        raise ValueError(
+            f"cannot store this {type(value).__name__} in a "
+            f"{ColumnType(column_type).name} column: it is too large for a 64-bit float"
+        ) from exc
     if not as_float.is_integer():
         raise ValueError(f"cannot store float {value!r} in a {ColumnType(column_type).name} column")
     as_int = int(as_float)
@@ -104,7 +154,7 @@ def encode_lane(value: LaneInput, column_type: ColumnType) -> int:
             f"{ColumnType(column_type).name} column: it is not exactly representable "
             f"as a 64-bit float, so the stored value would be {as_int}"
         )
-    return as_int & _UINT64_MASK
+    return _integer_lane(as_int, column_type)
 
 
 def _float_conversion_lost_value(value: object, as_int: int) -> bool:
@@ -196,4 +246,13 @@ def decode_typed_row(row: Any) -> tuple[LaneValue, ...]:
     return tuple(values)
 
 
-__all__ = ["LaneValue", "LaneInput", "encode_lane", "decode_lane", "decode_typed_row"]
+__all__ = [
+    "INT64_MAX",
+    "INT64_MIN",
+    "LaneInput",
+    "LaneValue",
+    "check_int64",
+    "decode_lane",
+    "decode_typed_row",
+    "encode_lane",
+]
