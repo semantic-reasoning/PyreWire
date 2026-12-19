@@ -13,7 +13,7 @@ from fractions import Fraction
 
 import pytest
 
-from pyrewire import Program, Session, TypedRowError
+from pyrewire import CompoundArg, EasySession, Program, Session, TypedRowError
 from pyrewire._core.lanes import decode_lane, encode_lane
 from pyrewire._ffi._enums import ColumnType
 
@@ -130,3 +130,62 @@ def test_the_engine_still_judges_the_int32_range():
     with Program.from_string(INT32_SRC) as prog, Session(prog) as s:
         with pytest.raises(TypedRowError):
             s.insert_typed("n", [(2**40,)])
+
+
+# --- EasySession -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("value", OUTSIDE)
+@pytest.mark.parametrize("method", ["insert", "insert_with_dedupe"])
+def test_easy_insert_refuses_integers_outside_int64(method, value):
+    with EasySession(SRC) as s:
+        with pytest.raises(ValueError, match=SIGNED):
+            getattr(s, method)("n", [value])
+        assert s.source_rows("n", max_rows=20) == []
+        s.insert("n", [1])  # the session stays usable
+        assert s.source_rows("n", max_rows=20) == [(1,)]
+
+
+@pytest.mark.parametrize("value", OUTSIDE)
+def test_easy_remove_refuses_integers_outside_int64(value):
+    stored = sorted([(0,), (7,), (INT64_MAX,), (INT64_MIN,)])
+    with EasySession(SRC) as s:
+        for row in stored:
+            s.insert("n", row)
+        with pytest.raises(ValueError, match=SIGNED):
+            s.remove("n", [value])
+        assert sorted(s.source_rows("n", max_rows=20)) == stored
+
+
+@pytest.mark.parametrize("value", [INT64_MIN, INT64_MAX])
+def test_easy_session_accepts_the_int64_bounds(value):
+    with EasySession(SRC) as s:
+        s.insert("n", [value])
+        assert s.source_rows("n", max_rows=20) == [(value,)]
+        s.remove("n", [value])
+        assert s.source_rows("n", max_rows=20) == []
+
+
+def test_easy_insert_refused_for_an_integer_interns_no_symbol():
+    with EasySession(".decl r(name: symbol, a: int64)\n") as s:
+        with pytest.raises(ValueError, match=SIGNED):
+            s.insert("r", ["zzz", 2**70])
+        assert s.lookup_symbol("zzz") is None
+        s.insert("r", ["zzz", 7])
+        assert s.source_rows("r", max_rows=20) == [("zzz", 7)]
+
+
+def test_easy_row_strings_are_interned_in_column_order():
+    with EasySession(".decl r(a: symbol, n: int64, b: symbol)\n") as s:
+        s.insert("r", ["first", 1, "second"])
+        assert s.source_rows("r", max_rows=20) == [("first", 1, "second")]
+        first, second = s.lookup_symbol("first"), s.lookup_symbol("second")
+        assert first is not None and second is not None and first < second
+
+
+def test_easy_insert_accepts_a_compound_handle():
+    """Handles are `uint64_t`; this fails if the engine starts setting bit 63."""
+    with EasySession(SRC) as s:
+        handle = s.make_compound("f", [CompoundArg(ColumnType.INT64, 1)]).handle
+        s.insert("n", [handle])
+        assert s.source_rows("n", max_rows=20) == [(handle,)]
