@@ -15,24 +15,6 @@ import pytest
 np = pytest.importorskip("numpy")
 
 
-def _wirelog_ver() -> tuple[int, ...]:
-    try:
-        import pyrewire
-
-        return tuple(int(p) for p in pyrewire.wirelog_version().split("."))
-    except Exception:  # noqa: BLE001
-        return (0, 0, 0)
-
-
-pytestmark = pytest.mark.skipif(
-    _wirelog_ver() <= (0, 41, 0),
-    reason=(
-        "snapshot_arrays end-to-end needs wirelog > 0.41.0 (wirelog#852); "
-        "tracked in wirelog#859."
-    ),
-)
-
-
 from pyrewire._ffi import LIB  # noqa: E402
 from pyrewire.program import Program  # noqa: E402
 from pyrewire.session import Session  # noqa: E402

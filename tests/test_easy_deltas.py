@@ -5,10 +5,6 @@ PR #97 shipped `EasySession.step / snapshot / set_delta_callback` on a
 clean post-#852 base; this file rebases the unique, functional-only
 test coverage from PR #71 onto current `main` without re-introducing
 the diagnostic / debugging cruft that motivated those iterations.
-
-The recursive-aggregation cases (mutual reachability) depend on the
-wirelog#852 residue fix, so they share the same wirelog-version skip
-mark used by `test_easy_step_snapshot.py`.
 """
 
 from __future__ import annotations
@@ -17,26 +13,8 @@ from collections import Counter
 
 import pytest
 
-# Mirror the skip guard from test_easy_step_snapshot.py.
-try:
-    import pyrewire as _pyrewire
-
-    _wirelog_ver = tuple(int(p) for p in _pyrewire.wirelog_version().split("."))
-except Exception:
-    _wirelog_ver = (0, 0, 0)
-
-pytestmark = pytest.mark.skipif(
-    _wirelog_ver <= (0, 41, 0),
-    reason=(
-        f"step()/deltas need wirelog > 0.41.0 (has wirelog#852); "
-        f"running libwirelog reports {'.'.join(str(p) for p in _wirelog_ver)}. "
-        "Tracked in wirelog#859."
-    ),
-)
-
-
-from pyrewire import EasySession, ExecError, WirelogModeError  # noqa: E402
-from pyrewire.session import _Mode  # noqa: E402
+from pyrewire import EasySession, ExecError, WirelogModeError
+from pyrewire.session import _Mode
 
 _FRIENDSHIP = """
 .decl friend(a: symbol, b: symbol)

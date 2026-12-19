@@ -225,16 +225,7 @@ def test_cancelled_aclose_still_lets_a_later_aclose_wait():
 _INSPECT_SRC = ".decl edge(a: symbol, b: symbol)\n.decl num(a: int64, b: int64)\n"
 
 
-def _needs(predicate_name: str) -> None:
-    from pyrewire._ffi import _source
-
-    if not getattr(_source, predicate_name)():
-        pytest.skip(f"loaded libwirelog lacks {predicate_name}")
-
-
 def test_async_easy_source_inspection():
-    _needs("has_source_inspection_api")
-
     async def run() -> None:
         async with AsyncEasySession(_INSPECT_SRC) as s:
             await s.insert("edge", ["a", "b"])
@@ -250,8 +241,6 @@ def test_async_easy_source_inspection():
 
 
 def test_async_session_source_inspection():
-    _needs("has_source_inspection_api")
-
     async def run() -> None:
         prog = Program.from_string(_INSPECT_SRC)
         try:
@@ -268,8 +257,6 @@ def test_async_session_source_inspection():
 
 
 def test_async_source_rows():
-    _needs("has_source_visit_api")
-
     async def run() -> None:
         async with AsyncEasySession(_INSPECT_SRC) as s:
             await s.insert("edge", ["a", "b"])
@@ -286,7 +273,6 @@ def test_async_source_rows():
 
 
 def test_async_source_errors_propagate():
-    _needs("has_source_inspection_api")
     from pyrewire import SourceQueryUnknownRelationError
 
     async def run() -> None:
@@ -298,7 +284,6 @@ def test_async_source_errors_propagate():
 
 
 def test_async_zero_width_visit_is_unsupported():
-    _needs("has_source_visit_api")
     from pyrewire import SourceQueryUnsupportedError
 
     async def run() -> None:
@@ -317,7 +302,6 @@ _WAIT = 5  # every blocking wait is bounded: a broken guard fails, not hangs
 
 
 def test_async_source_visit_easy_rows_and_result():
-    _needs("has_source_visit_api")
     from pyrewire import SourceVisitResult
 
     async def run() -> None:
@@ -333,8 +317,6 @@ def test_async_source_visit_easy_rows_and_result():
 
 
 def test_async_source_visit_session_rows():
-    _needs("has_source_visit_api")
-
     async def run() -> None:
         prog = Program.from_string(_INSPECT_SRC)
         try:
@@ -351,7 +333,6 @@ def test_async_source_visit_session_rows():
 
 
 def test_async_source_visit_stop_and_work_limit():
-    _needs("has_source_visit_api")
     from pyrewire import SourceQueryWorkLimitError
 
     async def run() -> None:
@@ -368,8 +349,6 @@ def test_async_source_visit_stop_and_work_limit():
 
 
 def test_async_source_visit_exceptions_propagate():
-    _needs("has_source_visit_api")
-
     class Halt(BaseException):
         pass
 
@@ -392,8 +371,6 @@ def test_async_source_visit_exceptions_propagate():
 
 
 def test_async_source_visit_runs_on_the_worker_thread():
-    _needs("has_source_visit_api")
-
     async def run() -> None:
         loop_thread = threading.current_thread()
         threads: list[threading.Thread] = []
@@ -415,7 +392,6 @@ def _reenter(loop, coro_factory):
 
 
 def test_async_source_visit_refuses_reentry_through_the_loop():
-    _needs("has_source_visit_api")
     from pyrewire import SourceQueryBusyError
 
     async def run() -> None:
@@ -448,7 +424,6 @@ def test_async_source_visit_refuses_reentry_through_the_loop():
 
 
 def test_async_source_visit_refuses_reentry_through_asyncio_run():
-    _needs("has_source_visit_api")
     from pyrewire import SourceQueryBusyError
 
     async def run() -> None:
@@ -472,7 +447,6 @@ def test_async_source_visit_refuses_reentry_through_asyncio_run():
 def test_async_source_visit_refuses_aclose_while_another_aclose_waits():
     # A concurrent aclose() waits for the visit; an aclose() from the
     # callback would wait for that shutdown and must be refused.
-    _needs("has_source_visit_api")
     from pyrewire import SourceQueryBusyError
 
     async def run() -> None:
@@ -534,8 +508,6 @@ def test_dropped_proxy_is_collected_and_its_worker_exits():
 
 
 def test_async_source_visit_other_proxy_is_usable():
-    _needs("has_source_visit_api")
-
     async def run() -> None:
         loop = asyncio.get_running_loop()
         async with AsyncEasySession(_INSPECT_SRC) as a, AsyncEasySession(_INSPECT_SRC) as b:
@@ -551,7 +523,6 @@ def test_async_source_visit_other_proxy_is_usable():
 
 
 def test_async_source_visit_refuses_a_cycle_across_proxies():
-    _needs("has_source_visit_api")
     from pyrewire import SourceQueryBusyError
 
     async def run() -> None:
@@ -578,8 +549,6 @@ def test_async_source_visit_refuses_a_cycle_across_proxies():
 
 
 def test_async_source_visit_queues_concurrent_calls_behind_it():
-    _needs("has_source_visit_api")
-
     async def run() -> None:
         loop = asyncio.get_running_loop()
         async with AsyncEasySession(_INSPECT_SRC) as s:
@@ -614,8 +583,6 @@ def test_async_source_visit_queues_concurrent_calls_behind_it():
 def test_async_source_visit_tasks_started_inside_may_use_the_proxy_later():
     # A task started from the callback inherits its context; once the
     # visit has returned, that task must not be refused (#217).
-    _needs("has_source_visit_api")
-
     async def run() -> None:
         loop = asyncio.get_running_loop()
         async with AsyncEasySession(_INSPECT_SRC) as s:
@@ -639,8 +606,6 @@ def test_async_source_visit_tasks_started_inside_may_use_the_proxy_later():
 
 
 def test_async_source_visit_after_close_raises_runtime_error():
-    _needs("has_source_visit_api")
-
     async def run() -> None:
         s = AsyncEasySession(_INSPECT_SRC)
         async with s:
@@ -672,8 +637,6 @@ async def _start_blocked_visit(s, calls, gate):
 
 
 def test_async_source_visit_stops_at_the_next_row_when_cancelled():
-    _needs("has_source_visit_api")
-
     async def run() -> None:
         async with AsyncEasySession(_INSPECT_SRC) as s:
             calls: list[object] = []
@@ -691,8 +654,6 @@ def test_async_source_visit_stops_at_the_next_row_when_cancelled():
 
 
 def test_async_source_visit_stops_when_a_timeout_expires():
-    _needs("has_source_visit_api")
-
     async def run() -> None:
         loop = asyncio.get_running_loop()
         async with AsyncEasySession(_INSPECT_SRC) as s:
