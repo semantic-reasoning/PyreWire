@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 import pyrewire.io_adapter as io_adapter_mod
+from pyrewire._core._libc import libc_free
 from pyrewire._core.errors import WirelogIOError
 from pyrewire._ffi import LIB
 from pyrewire.io_adapter import (
@@ -201,6 +202,70 @@ def test_read_callback_rejects_wrong_arity(monkeypatch):
         None,
     )
     assert rc == -1
+
+
+def _call_read(rows: Any, out_nrows: Any) -> tuple[int, Any]:
+    class A:
+        def read(self, ctx: IOContext) -> Any:
+            return rows
+
+    out_data = ctypes.POINTER(ctypes.c_int64)()
+    rc = _build_read_trampoline(A())(ctypes.c_void_p(0), ctypes.byref(out_data), out_nrows, None)
+    return rc, out_data
+
+
+def test_read_callback_frees_a_buffer_it_could_not_hand_over(monkeypatch):
+    monkeypatch.setattr(LIB, "wirelog_io_ctx_num_cols", lambda _c: 1)
+    allocated: list[int] = []
+    freed: list[int] = []
+    malloc = io_adapter_mod.libc_malloc
+
+    def record_malloc(size: int) -> int:
+        allocated.append(malloc(size))
+        return allocated[-1]
+
+    def record_free(address: int) -> None:
+        freed.append(address)
+        libc_free(address)
+
+    monkeypatch.setattr(io_adapter_mod, "libc_malloc", record_malloc)
+    monkeypatch.setattr(io_adapter_mod, "libc_free", record_free, raising=False)
+    rc, out_data = _call_read([[1]], None)  # a NULL out_nrows cannot be written
+    assert rc == -1
+    assert not out_data
+    assert len(allocated) == 1
+    assert freed == allocated
+
+
+def test_read_callback_reports_a_failed_allocation(monkeypatch):
+    monkeypatch.setattr(LIB, "wirelog_io_ctx_num_cols", lambda _c: 1)
+    monkeypatch.setattr(io_adapter_mod, "libc_malloc", lambda _n: 0)
+    rc, out_data = _call_read([[1]], ctypes.byref(ctypes.c_uint32(0)))
+    assert rc == -1
+    assert not out_data
+
+
+def test_read_callback_refuses_more_rows_than_uint32(monkeypatch):
+    monkeypatch.setattr(LIB, "wirelog_io_ctx_num_cols", lambda _c: 1)
+    monkeypatch.setattr(io_adapter_mod, "_MAX_ROWS", 1, raising=False)
+    rc, _ = _call_read([[1], [2]], ctypes.byref(ctypes.c_uint32(0)))
+    assert rc == -1
+
+
+def test_read_callback_counts_the_rows_it_receives(monkeypatch):
+    """`len()` may disagree with iteration, and once sized the buffer."""
+    monkeypatch.setattr(LIB, "wirelog_io_ctx_num_cols", lambda _c: 1)
+
+    class Rows(list):  # type: ignore[type-arg]
+        def __len__(self) -> int:
+            return 1
+
+    out_nrows = ctypes.c_uint32(0)
+    rc, out_data = _call_read(Rows([[1], [2], [3]]), ctypes.byref(out_nrows))
+    assert rc == 0
+    assert out_nrows.value == 3
+    assert [out_data[i] for i in range(3)] == [1, 2, 3]
+    libc_free(out_data)
 
 
 def test_read_callback_succeeds(monkeypatch):

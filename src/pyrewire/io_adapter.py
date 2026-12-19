@@ -11,17 +11,22 @@ the trampolines or scheme bytes wirelog calls into freed memory).
 The read callback must hand wirelog a malloc'd `int64_t *` buffer
 (wirelog calls `free` on it after consuming). PyreWire uses the
 shared `libc_malloc` helper so the allocator matches.
+
+No exception may leave a callback: ctypes would print it and return 0,
+the success code, and wirelog would go on without the rows.
 """
 
 from __future__ import annotations
 
 import ctypes
 import threading
-from collections.abc import Callable
+from array import array
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Protocol, runtime_checkable
 
-from ._core._libc import libc_malloc
+from ._core._libc import libc_free, libc_malloc
 from ._core.errors import WirelogIOError
+from ._core.lanes import check_int64
 from ._ffi import LIB
 from ._ffi import _io as _io_ffi  # noqa: F401  -- registers argtypes
 from ._ffi._enums import ColumnType
@@ -30,6 +35,9 @@ from ._ffi._types import (
     IOAdapterStruct,
     IOCtxHandle,
 )
+
+# The callback reports its row count through a `uint32_t`.
+_MAX_ROWS = 2**32 - 1
 
 
 class IOContext:
@@ -63,7 +71,21 @@ class IOContext:
 
 @runtime_checkable
 class Adapter(Protocol):
-    def read(self, ctx: IOContext) -> list[list[int]]: ...
+    def read(self, ctx: IOContext) -> Iterable[Sequence[int]] | None:
+        """Return the rows of the relation `ctx` describes.
+
+        Args:
+            ctx: The relation to read; valid only during this call.
+
+        Returns:
+            Any iterable of rows, such as a list of lists, a 2-D NumPy array
+            or a generator. `None` means no rows. Every row has `ctx.num_cols`
+            cells. A cell is converted with `int()`, so a fraction is dropped,
+            and must fit in a signed 64-bit integer.
+
+        Raising, or returning anything else, refuses the whole load.
+        """
+        ...
 
 
 class _Registration:
@@ -109,6 +131,59 @@ def _validate_field_cfunctype() -> Any:
     return IOAdapterStruct._fields_[4][1]
 
 
+def _pack_rows(rows: Iterable[Any], ncols: int) -> tuple[array[int], int]:
+    """Convert adapter rows into one row-major `int64` array.
+
+    Counts the rows it receives, because `len(rows)` may disagree with
+    iteration.
+
+    Returns:
+        The cells and the number of rows.
+
+    Raises:
+        ValueError: a row or a cell cannot be loaded.
+    """
+    cells = array("q")
+    nrows = 0
+    for row in rows:
+        try:
+            values = tuple(row)
+        except Exception as exc:
+            raise ValueError(f"row {nrows}: {exc}") from exc
+        if len(values) != ncols:
+            raise ValueError(f"row {nrows}: has {len(values)} cols, expected {ncols}")
+        for column, value in enumerate(values):
+            try:
+                cells.append(check_int64(int(value)))
+            except Exception as exc:
+                raise ValueError(f"row {nrows}, column {column}: {exc}") from exc
+        nrows += 1
+        if nrows > _MAX_ROWS:
+            raise ValueError(f"more than {_MAX_ROWS} rows")
+    return cells, nrows
+
+
+def _hand_over(cells: array[int], nrows: int, out_data: Any, out_nrows: Any) -> None:
+    """Copy `cells` into a malloc'd buffer that wirelog takes over.
+
+    Raises:
+        MemoryError: the buffer could not be allocated.
+    """
+    nbytes = len(cells) * cells.itemsize
+    # `malloc(0)` may return NULL, and wirelog reads a NULL buffer as no rows.
+    buf = libc_malloc(max(nbytes, 1))
+    if not buf:
+        raise MemoryError(f"cannot allocate {nbytes} bytes")
+    try:
+        ctypes.memmove(buf, cells.buffer_info()[0], nbytes)
+        out_nrows[0] = nrows
+        out_data[0] = ctypes.cast(buf, ctypes.POINTER(ctypes.c_int64))
+    except BaseException:
+        if not out_data[0]:  # once set, wirelog frees it, even after a failure
+            libc_free(buf)
+        raise
+
+
 def _build_read_cfunc(py_instance: Any) -> Any:
     read_t = _read_field_cfunctype()
 
@@ -121,27 +196,18 @@ def _build_read_cfunc(py_instance: Any) -> Any:
     ) -> int:
         try:
             rows = py_instance.read(IOContext(ctx))
+            # Not `if not rows`: a NumPy array refuses to be a truth value.
+            cells, nrows = _pack_rows(
+                () if rows is None else rows, int(LIB.wirelog_io_ctx_num_cols(ctx))
+            )
+            if nrows:
+                _hand_over(cells, nrows, out_data, out_nrows)
+            else:
+                out_nrows[0] = 0
+                out_data[0] = ctypes.cast(0, ctypes.POINTER(ctypes.c_int64))
+            return 0
         except BaseException:
             return -1
-        if not rows:
-            out_nrows[0] = 0
-            out_data[0] = ctypes.cast(0, ctypes.POINTER(ctypes.c_int64))
-            return 0
-        ncols = int(LIB.wirelog_io_ctx_num_cols(ctx))
-        n = len(rows)
-        total_bytes = n * ncols * ctypes.sizeof(ctypes.c_int64)
-        buf_addr = libc_malloc(total_bytes)
-        if not buf_addr:
-            return -1
-        as_i64 = ctypes.cast(buf_addr, ctypes.POINTER(ctypes.c_int64))
-        for i, row in enumerate(rows):
-            if len(row) != ncols:
-                return -1
-            for j, v in enumerate(row):
-                as_i64[i * ncols + j] = int(v)
-        out_data[0] = as_i64
-        out_nrows[0] = n
-        return 0
 
     return _read
 
@@ -181,9 +247,14 @@ def register_adapter(scheme: str, description: str = "") -> Callable[[type], typ
     """Decorator: register a class as an adapter for `scheme`.
 
     The class is instantiated once and reused for every wirelog
-    callback. Provide a `read(ctx) -> list[list[int]]` method and,
+    callback. Provide a `read(ctx)` method that returns the rows and,
     optionally, a `validate(ctx) -> None` method that raises on bad
     input.
+
+    `read` returns an iterable of rows with `ctx.num_cols` integer cells
+    each, or `None` for no rows. If it raises, or returns a row or a cell
+    that cannot be loaded, the load fails with `WirelogIOError` and no row
+    of the relation is loaded.
     """
     if not scheme:
         raise ValueError("scheme must be non-empty")
