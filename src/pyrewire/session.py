@@ -686,7 +686,11 @@ class EasySession(AbstractContextManager["EasySession"]):
     def insert_with_dedupe(self, relation: str, row: Row) -> bool:
         """Insert `row` only if it is not already in `relation` from
         inline facts. Returns True if a new row was inserted, False if
-        it was a duplicate that was skipped."""
+        it was a duplicate that was skipped.
+
+        Raises:
+            ValueError: an integer does not fit in a signed 64-bit lane.
+        """
         _refuse_during_source_visit(self, "insert_with_dedupe")
         existing = {tuple(r) for r in self.preview_inline_facts(relation)}
         if tuple(row) in existing:
@@ -697,7 +701,11 @@ class EasySession(AbstractContextManager["EasySession"]):
     # --- insert / remove ----------------------------------------------------
 
     def insert(self, relation: str, row: Row) -> None:
-        """Insert one row. Each `str` element is auto-interned."""
+        """Insert one row. Each `str` element is auto-interned.
+
+        Raises:
+            ValueError: an integer does not fit in a signed 64-bit lane.
+        """
         _refuse_during_source_visit(self, "insert")
         ids = self._row_to_int64(row)
         arr = (ctypes.c_int64 * len(ids))(*ids)
@@ -713,7 +721,11 @@ class EasySession(AbstractContextManager["EasySession"]):
         self._pending_easy_inputs.append((relation_b, arr))
 
     def remove(self, relation: str, row: Row) -> None:
-        """Retract one row (z-set multiplicity decrement by 1)."""
+        """Retract one row (z-set multiplicity decrement by 1).
+
+        Raises:
+            ValueError: an integer does not fit in a signed 64-bit lane.
+        """
         _refuse_during_source_visit(self, "remove")
         ids = self._row_to_int64(row)
         arr = (ctypes.c_int64 * len(ids))(*ids)
@@ -1175,19 +1187,25 @@ class EasySession(AbstractContextManager["EasySession"]):
 
     def _row_to_int64(self, row: Row) -> list[int]:
         out: list[int] = []
+        # Strings are interned last, so a row refused for another value
+        # leaves no symbol behind.
+        strings: list[tuple[int, str]] = []
         for v in row:
             if isinstance(v, bool):
                 out.append(1 if v else 0)
             elif isinstance(v, int):
-                out.append(int(v))
+                out.append(check_int64(int(v)))
             elif isinstance(v, float):
                 # wirelog FLOAT columns travel as int64 bit-patterns at
                 # the public API; round-trip through c_double / c_int64.
                 out.append(ctypes.c_int64.from_buffer_copy(ctypes.c_double(v)).value)
             elif isinstance(v, str):
-                out.append(self._intern.intern(v))
+                strings.append((len(out), v))
+                out.append(0)
             else:
                 raise TypeError(f"unsupported row value type: {type(v).__name__}")
+        for index, text in strings:
+            out[index] = self._intern.intern(text)
         return out
 
     # --- compounds ----------------------------------------------------------
