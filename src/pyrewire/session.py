@@ -41,7 +41,7 @@ from ._core.errors import (
     raise_for_source_status,
 )
 from ._core.intern import InternTable
-from ._core.lanes import LaneInput, LaneValue, encode_lane
+from ._core.lanes import INT64_MAX, INT64_MIN, LaneInput, LaneValue, check_int64, encode_lane
 from ._ffi import LIB
 from ._ffi import _advanced as _advanced_ffi  # noqa: F401  -- registers argtypes
 from ._ffi import _easy as _easy_ffi  # noqa: F401  -- registers argtypes
@@ -272,8 +272,6 @@ def _run_source_visit(
 
 # --- host source inspection helpers (#208) ----------------------------------
 
-_INT64_MIN = -(2**63)
-_INT64_MAX = 2**63 - 1
 _UINT32_MAX = 2**32 - 1
 
 _SYMBOL_SHOWN_CHARS = 32
@@ -354,11 +352,22 @@ def _validate_ncols(ncols: object) -> int:
     return int(width)
 
 
-def _check_int64(value: int) -> int:
-    """Refuse an int outside int64: ctypes would truncate it silently."""
-    if not _INT64_MIN <= value <= _INT64_MAX:
-        raise ValueError(f"value {value} does not fit in a signed 64-bit lane")
-    return value
+def _check_array_range(arr: Any) -> None:
+    """Refuse an array holding a value that `astype(int64)` would change.
+
+    Among numeric arrays only float, complex and 64-bit unsigned ones can
+    hold one. NaN and the infinities survive `min` / `max`, so looking at
+    those two is enough.
+    """
+    kind, size = arr.dtype.kind, arr.dtype.itemsize
+    if not arr.size or not (kind in "fc" or (kind == "u" and size == 8)):
+        return
+    if kind == "c":  # `astype` keeps the real part
+        arr = arr.real
+    for bound in (arr.min(), arr.max()):
+        if not _np.isfinite(bound):
+            raise ValueError(f"value {bound} does not fit in a signed 64-bit lane")
+        check_int64(int(bound))
 
 
 def _probe_values(row: object) -> list[object]:
@@ -695,7 +704,11 @@ class EasySession(AbstractContextManager["EasySession"]):
     def insert_with_dedupe(self, relation: str, row: Row) -> bool:
         """Insert `row` only if it is not already in `relation` from
         inline facts. Returns True if a new row was inserted, False if
-        it was a duplicate that was skipped."""
+        it was a duplicate that was skipped.
+
+        Raises:
+            ValueError: an integer does not fit in a signed 64-bit lane.
+        """
         _refuse_during_source_visit(self, "insert_with_dedupe")
         existing = {tuple(r) for r in self.preview_inline_facts(relation)}
         if tuple(row) in existing:
@@ -706,7 +719,11 @@ class EasySession(AbstractContextManager["EasySession"]):
     # --- insert / remove ----------------------------------------------------
 
     def insert(self, relation: str, row: Row) -> None:
-        """Insert one row. Each `str` element is auto-interned."""
+        """Insert one row. Each `str` element is auto-interned.
+
+        Raises:
+            ValueError: an integer does not fit in a signed 64-bit lane.
+        """
         _refuse_during_source_visit(self, "insert")
         ids = self._row_to_int64(row)
         arr = (ctypes.c_int64 * len(ids))(*ids)
@@ -722,7 +739,11 @@ class EasySession(AbstractContextManager["EasySession"]):
         self._pending_easy_inputs.append((relation_b, arr))
 
     def remove(self, relation: str, row: Row) -> None:
-        """Retract one row (z-set multiplicity decrement by 1)."""
+        """Retract one row (z-set multiplicity decrement by 1).
+
+        Raises:
+            ValueError: an integer does not fit in a signed 64-bit lane.
+        """
         _refuse_during_source_visit(self, "remove")
         ids = self._row_to_int64(row)
         arr = (ctypes.c_int64 * len(ids))(*ids)
@@ -836,7 +857,7 @@ class EasySession(AbstractContextManager["EasySession"]):
         if isinstance(value, bool):
             return 1 if value else 0
         if isinstance(value, int):
-            return _check_int64(int(value))
+            return check_int64(int(value))
         if isinstance(value, float):
             return ctypes.c_int64.from_buffer_copy(ctypes.c_double(value)).value
         if isinstance(value, str):
@@ -1184,19 +1205,25 @@ class EasySession(AbstractContextManager["EasySession"]):
 
     def _row_to_int64(self, row: Row) -> list[int]:
         out: list[int] = []
+        # Strings are interned last, so a row refused for another value
+        # leaves no symbol behind.
+        strings: list[tuple[int, str]] = []
         for v in row:
             if isinstance(v, bool):
                 out.append(1 if v else 0)
             elif isinstance(v, int):
-                out.append(int(v))
+                out.append(check_int64(int(v)))
             elif isinstance(v, float):
                 # wirelog FLOAT columns travel as int64 bit-patterns at
                 # the public API; round-trip through c_double / c_int64.
                 out.append(ctypes.c_int64.from_buffer_copy(ctypes.c_double(v)).value)
             elif isinstance(v, str):
-                out.append(self._intern.intern(v))
+                strings.append((len(out), v))
+                out.append(0)
             else:
                 raise TypeError(f"unsupported row value type: {type(v).__name__}")
+        for index, text in strings:
+            out[index] = self._intern.intern(text)
         return out
 
     # --- compounds ----------------------------------------------------------
@@ -1378,11 +1405,24 @@ class Session(AbstractContextManager["Session"]):
             if len(r) != ncols:
                 raise ValueError(f"row {i} has {len(r)} cols, expected {ncols} (first row)")
             for j, v in enumerate(r):
-                flat[i * ncols + j] = int(v)
+                try:
+                    value = int(v)
+                except OverflowError as exc:  # an infinity
+                    raise ValueError(f"value {v} does not fit in a signed 64-bit lane") from exc
+                # Compared here, not in `check_int64`: a call per value is
+                # measurable on a large list, and ctypes would cut it silently.
+                if not INT64_MIN <= value <= INT64_MAX:
+                    check_int64(value)
+                flat[i * ncols + j] = value
         return flat, len(rows), ncols
 
     def insert(self, relation: str, rows: Sequence[Sequence[int]]) -> None:
-        """Batched insert. Every value must already be an `int64`."""
+        """Batched insert. Every value must already be an `int64`.
+
+        Raises:
+            ValueError: a value does not fit in a signed 64-bit lane, or the
+                rows differ in width. No row is inserted.
+        """
         _refuse_during_source_visit(self, "insert")
         self._require_mode(_Mode.INCREMENTAL)
         flat, nrows, ncols = self._flatten(rows)
@@ -1399,7 +1439,12 @@ class Session(AbstractContextManager["Session"]):
         check(rc)
 
     def remove(self, relation: str, rows: Sequence[Sequence[int]]) -> None:
-        """Batched retract (z-set multiplicity decrement by 1 per row)."""
+        """Batched retract (z-set multiplicity decrement by 1 per row).
+
+        Raises:
+            ValueError: a value does not fit in a signed 64-bit lane, or the
+                rows differ in width. No row is removed.
+        """
         _refuse_during_source_visit(self, "remove")
         self._require_mode(_Mode.INCREMENTAL)
         flat, nrows, ncols = self._flatten(rows)
@@ -1583,11 +1628,13 @@ class Session(AbstractContextManager["Session"]):
                 row and column.
             ExecError: the relation is undeclared, or declares an `inline`
                 compound column.
-            ValueError: a row's width disagrees with the schema, or a
-                non-integral float was given for an integer column.
+            ValueError: a row's width disagrees with the schema, or an
+                integer column was given a non-integral float or a value
+                that does not fit in 64 bits.
             TypeError: a `str`, or a value that is neither integer-like
                 nor float-like, appeared in a row.
-            OverflowError: a value is too large to convert to a float.
+            OverflowError: a value for a FLOAT column is too large to
+                convert to a float.
         """
         _refuse_during_source_visit(self, "insert_typed")
         self._require_typed_row_api("insert_typed()")
@@ -1601,6 +1648,9 @@ class Session(AbstractContextManager["Session"]):
         the same lane bits, which is why `insert_typed`'s zero
         canonicalization matters here: removing `-0.0` retracts a row
         inserted as `+0.0`.
+
+        Raises the same exceptions as `insert_typed`, before any row is
+        removed.
         """
         _refuse_during_source_visit(self, "remove_typed")
         self._require_typed_row_api("remove_typed()")
@@ -1709,23 +1759,39 @@ class Session(AbstractContextManager["Session"]):
         """Batched insert that accepts a 2-D `int64` NumPy array (or any
         2-D sequence of ints). When the input is an ndarray that is
         already `int64` and C-contiguous, wirelog reads the buffer
-        directly without copying.
+        directly without copying. Any other array is converted, and the
+        mask of a masked array is ignored.
+
+        Raises:
+            ValueError: a value does not fit in a signed 64-bit lane (NaN and
+                the infinities never do), or the rows are not 2-D. No row is
+                inserted.
         """
         _refuse_during_source_visit(self, "insert_batch")
         self._require_mode(_Mode.INCREMENTAL)
         self._batch_iud(relation, rows, LIB.wirelog_session_insert)
 
     def remove_batch(self, relation: str, rows: Any) -> None:
-        """Like `insert_batch` but emits z-set decrements."""
+        """Like `insert_batch` but emits z-set decrements.
+
+        Raises the same exceptions as `insert_batch`, before any row is
+        removed.
+        """
         _refuse_during_source_visit(self, "remove_batch")
         self._require_mode(_Mode.INCREMENTAL)
         self._batch_iud(relation, rows, LIB.wirelog_session_remove)
 
     def _batch_iud(self, relation: str, rows: Any, fn: Any) -> None:
         if _np is not None and isinstance(rows, _np.ndarray):
-            arr = rows
+            # The base array, because a masked array hides cells from `min`
+            # and `max`, and from `tolist`, that are still sent below.
+            arr = _np.asarray(rows)
             if arr.ndim != 2:
                 raise ValueError(f"rows ndarray must be 2-D, got ndim={arr.ndim}")
+            if arr.dtype.kind in "OSTU":  # objects and text take the list path
+                self._batch_iud(relation, arr.tolist(), fn)
+                return
+            _check_array_range(arr)
             if arr.dtype != _np.int64:
                 arr = arr.astype(_np.int64, copy=False)
             if not arr.flags["C_CONTIGUOUS"]:
@@ -1995,7 +2061,7 @@ class Session(AbstractContextManager["Session"]):
                 f"unsupported row value type: {type(value).__name__} "
                 f"(expected an int, or a str to look up)"
             ) from None
-        return _check_int64(int(lane))
+        return check_int64(int(lane))
 
     def _declared_width(self, relation: str) -> int:
         return _source_query_width(self._program.schema(relation))
