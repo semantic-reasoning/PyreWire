@@ -1289,9 +1289,9 @@ thread, not on the event loop:</p>
 <a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="n">asyncio</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">main</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="version-requirement">Version requirement<a class="headerlink" href="#version-requirement" title="Permanent link">&para;</a></h2>
-<p>The visit entry points first ship in wirelog 0.73.0. The PyreWire loader
-still accepts wirelog 0.52.0 and newer, so on an older runtime the package
-imports normally and both methods raise <code>WirelogVersionError</code>.</p>
+<p>The visit entry points first ship in wirelog 0.73.0, which is also the
+oldest version PyreWire loads. Importing PyreWire with an older
+libwirelog raises <code>WirelogVersionError</code>.</p>
 
 
 
