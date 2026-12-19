@@ -43,10 +43,10 @@ except ValueError as e:
 
 Two wirelog errors are worth surfacing explicitly:
 
-- [`CompoundBusyError`][pyrewire._core.errors.CompoundBusyError] —
+- [`CompoundBusyError`][pyrewire.CompoundBusyError] —
   **transient.** Another worker holds the arena epoch; retry with
   backoff and the call usually succeeds.
-- [`CompoundSaturatedError`][pyrewire._core.errors.CompoundSaturatedError]
+- [`CompoundSaturatedError`][pyrewire.CompoundSaturatedError]
   — **escalated.** The compound arena's epoch is exhausted; the
   session must be reopened or the compound throughput reduced.
 
@@ -57,10 +57,11 @@ import time
 from pyrewire import (
     ColumnType,
     CompoundArg,
+    CompoundBusyError,
+    CompoundSaturatedError,
     Program,
     Session,
 )
-from pyrewire._core.errors import CompoundBusyError, CompoundSaturatedError
 
 def make_compound_with_retry(s, functor, args, *, max_tries=5):
     delay = 0.001
