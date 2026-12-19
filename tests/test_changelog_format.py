@@ -90,7 +90,10 @@ def test_unreleased_section_documents_wirelog_pin():
     assert "wirelog" in section
     assert "v0.73.0" in section
     assert "ab4ca8f5c7110acd897b60bc9da16ea6faf911d3" in section
-    assert "minimum compatible runtime wirelog version remains `0.52.0`" in section
+    assert "minimum compatible runtime wirelog version is raised from" in section
+    assert "`0.52.0` to `0.73.0`" in " ".join(section.split())
+    assert "remains `0.52.0`" not in section
+    assert "stays `0.52.0`" not in section
 
 
 def test_unreleased_section_documents_source_visit():

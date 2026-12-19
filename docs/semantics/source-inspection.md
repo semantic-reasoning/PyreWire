@@ -136,6 +136,6 @@ unaffected.
 ## Version requirement
 
 The inspection entry points first ship in wirelog 0.72.0 (the visit in
-0.73.0). The PyreWire loader still accepts wirelog 0.52.0 and newer, so
-on an older runtime the package imports normally and these methods raise
+0.73.0). The oldest version PyreWire loads is 0.73.0, so every supported
+engine has both. Importing PyreWire with an older libwirelog raises
 `WirelogVersionError`.

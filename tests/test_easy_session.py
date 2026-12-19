@@ -9,8 +9,6 @@ import pytest
 
 from pyrewire import EasySession, ParseError
 from pyrewire._core.errors import WirelogError
-from pyrewire._ffi._loader import _parse_version, _pep440_base
-from pyrewire._ffi._util import wirelog_version
 
 _FRIENDSHIP = """
 .decl friend(a: symbol, b: symbol)
@@ -19,10 +17,6 @@ mutual(A, B) :- friend(A, B), friend(B, A).
 """
 
 _EDGE_INT = ".decl edge(x: int32, y: int32)\n"
-
-
-def _wirelog_older_than(minimum: tuple[int, int, int]) -> bool:
-    return _parse_version(_pep440_base(wirelog_version())) < minimum
 
 
 def test_open_and_close_via_context_manager():
@@ -76,14 +70,6 @@ def test_remove_after_insert():
         s.remove("friend", ["alice", "bob"])
 
 
-@pytest.mark.skipif(
-    _wirelog_older_than((0, 54, 0)),
-    reason=(
-        "wirelog#1038 checks the insert width against the `.decl` on the "
-        "first insert from 0.54.0 on; older builds silently dropped the "
-        "surplus value, and the loader floor still admits 0.52.0."
-    ),
-)
 def test_insert_arity_mismatch_raises():
     """A row wider than the `.decl` is rejected (wirelog#1038).
 

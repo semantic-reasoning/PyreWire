@@ -26,7 +26,7 @@ The bundled library is built from wirelog v0.73.0, using peeled SHA
 
 Source distributions do not bundle `libwirelog`. A source install needs
 a compatible system `libwirelog` that PyreWire can discover at runtime.
-The minimum compatible wirelog version is >= 0.52.0.
+The minimum compatible wirelog version is >= 0.73.0.
 
 PyreWire searches for `libwirelog` through its normal loader order,
 including the system dynamic linker and `pkg-config`. Set `WIRELOG_LIB`

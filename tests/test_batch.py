@@ -9,8 +9,6 @@ from pathlib import Path
 import pytest
 
 from pyrewire._core.errors import ExecError, InvalidIRError
-from pyrewire._ffi._loader import _parse_version, _pep440_base
-from pyrewire._ffi._util import wirelog_version
 from pyrewire.batch import BatchProgram, Result
 
 # ----------------------------------------------------------------------
@@ -100,17 +98,6 @@ def _semijoin_layout_rows(optimize: bool) -> list[tuple[int, ...]]:
             res.close()
 
 
-def _wirelog_older_than(minimum: tuple[int, int, int]) -> bool:
-    return _parse_version(_pep440_base(wirelog_version())) < minimum
-
-
-@pytest.mark.skipif(
-    _wirelog_older_than((0, 54, 0)),
-    reason=(
-        "wirelog#955 (the #180 fix) first ships in wirelog 0.54.0; the "
-        "loader floor still admits 0.52.0, where this corrupts silently."
-    ),
-)
 def test_optimize_preserves_head_bindings_with_four_body_atoms():
     """`optimize()` must not change the answer (#180, wirelog#955)."""
     optimized = _semijoin_layout_rows(optimize=True)
@@ -132,13 +119,6 @@ Label(x, min(9)) :- Big(x).
 """
 
 
-@pytest.mark.skipif(
-    _wirelog_older_than((0, 60, 0)),
-    reason=(
-        "wirelog#1021 refuses this shape from 0.60.0 on; through 0.54.0 the "
-        "same program evaluates to a configuration-dependent answer."
-    ),
-)
 def test_recursive_aggregate_sharing_an_scc_is_refused():
     """A recursive `min()`/`max()` in an SCC with another relation is
     refused at plan generation from wirelog 0.60.0 on (wirelog#1021).

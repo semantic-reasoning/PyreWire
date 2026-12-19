@@ -116,8 +116,9 @@ def _register() -> None:
         ctypes.POINTER(ctypes.c_uint64),
     ]
 
-    # The typed row entry points first ship in wirelog 0.60.0, while the
-    # loader floor still admits 0.52.0. Register them guardedly, the same
+    # The typed row entry points first ship in wirelog 0.60.0, below the
+    # loader floor, but the loader only warns about an engine that does
+    # not report its version. Register them guardedly, the same
     # way `_parser` handles `wirelog_program_get_relation_ir`: an
     # unguarded attribute access here would raise AttributeError at import
     # time and take the whole package down on an older engine.

@@ -54,7 +54,7 @@ release to publish; it is **not** tied to the wirelog change.
 
 The current development branch builds and validates against wirelog
 `v0.73.0` at peeled SHA `ab4ca8f5c7110acd897b60bc9da16ea6faf911d3`.
-The minimum compatible runtime wirelog version remains `0.52.0`.
+The minimum compatible runtime wirelog version is `0.73.0`.
 
 ## Compatibility table
 

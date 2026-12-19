@@ -135,11 +135,11 @@ def test_support_documents_sdist_system_libwirelog_behavior():
 
     assert "Source distributions do not bundle `libwirelog`" in support
     assert "compatible system `libwirelog`" in support
-    assert "minimum compatible wirelog version is >= 0.52.0" in support
+    assert "minimum compatible wirelog version is >= 0.73.0" in support
     assert "`WIRELOG_LIB`" in support
     assert "explicit path" in support
     assert re.search(
-        r"^MINIMUM_WIRELOG_VERSION:\s*tuple\[int, int, int\]\s*=\s*\(0,\s*52,\s*0\)",
+        r"^MINIMUM_WIRELOG_VERSION:\s*tuple\[int, int, int\]\s*=\s*\(0,\s*73,\s*0\)",
         loader,
         re.MULTILINE,
     )
