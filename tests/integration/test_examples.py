@@ -91,9 +91,6 @@ def test_crc32_checksum_example_partitions_frames_by_stored_checksum() -> None:
     wirelog's own golden output for `examples/05-crc32-checksum`, which
     became a checked example in 0.54.0.
     """
-    if _wirelog_ver() < (0, 54, 0):
-        pytest.skip("crc32_ethernet() matches its stored checksums from wirelog 0.54.0 on")
-
     mod = _import_example("05_crc32_checksum")
     out = mod.run()
     assert set(out["valid_frame"]) == {
@@ -112,28 +109,16 @@ def test_arithmetic_operations_example_matches_wirelog_golden_output() -> None:
     """Golden output for wirelog `examples/14-arithmetic-operations`.
 
     Arithmetic in a rule head and the `float` column `average()` needs
-    both arrived in wirelog 0.60.0; the whole program is a parse error
-    on 0.54.0 and older, so the example is skipped there rather than
-    partially run.
+    both arrived in wirelog 0.60.0.
     """
-    if _wirelog_ver() < (0, 60, 0):
-        pytest.skip("arithmetic heads and float columns need wirelog 0.60.0 or newer")
-
     mod = _import_example("14_arithmetic_operations")
     out = mod.run()
 
-    if _wirelog_ver() >= (0, 61, 0):
-        assert out["result"] == [
-            ("negative", -12, -22, -85, -3, -2, -7),
-            ("positive", 22, 12, 85, 3, 2, 27),
-            ("precedence", 11, 5, 24, 2, 2, 14),
-        ]
-    else:
-        assert out["result"] == [
-            ("negative", -12, -22, -85, -3, -2, -24),
-            ("positive", 22, 12, 85, 3, 2, 44),
-            ("precedence", 11, 5, 24, 2, 2, 22),
-        ]
+    assert out["result"] == [
+        ("negative", -12, -22, -85, -3, -2, -7),
+        ("positive", 22, 12, 85, 3, 2, 27),
+        ("precedence", 11, 5, 24, 2, 2, 14),
+    ]
     assert out["minimum"] == [(-17,)]
     assert out["maximum"] == [(17,)]
     assert out["average_value"] == [(2.5,)]
@@ -146,25 +131,6 @@ def test_arithmetic_operations_example_matches_wirelog_golden_output() -> None:
     assert math.copysign(1.0, zero) > 0
 
 
-def _wirelog_ver() -> tuple[int, ...]:
-    try:
-        import pyrewire
-
-        return tuple(int(p) for p in pyrewire.wirelog_version().split("."))
-    except Exception:  # noqa: BLE001
-        return (0, 0, 0)
-
-
-_STEP_EXAMPLES_SKIPIF = pytest.mark.skipif(
-    _wirelog_ver() <= (0, 41, 0),
-    reason=(
-        "step()/snapshot example ports need wirelog > 0.41.0 (wirelog#852); "
-        "older libwirelog returns empty delta lists. Tracked in wirelog#859."
-    ),
-)
-
-
-@_STEP_EXAMPLES_SKIPIF
 @pytest.mark.parametrize(
     "module_name,expected_key,min_rows",
     [
@@ -191,16 +157,7 @@ def test_step_example_returns_nonempty_relation(
 
 
 def test_source_visit_example_separates_host_source_from_model() -> None:
-    """`examples/source_visit.py` (#205) needs wirelog >= 0.73.0.
-
-    Gated on the exported symbols rather than the version string, so a
-    dev-suffixed engine still runs it.
-    """
-    from pyrewire._ffi._source import has_source_visit_api
-
-    if not has_source_visit_api():
-        pytest.skip("source visit needs wirelog 0.73.0 or newer")
-
+    """`examples/source_visit.py` (#205)."""
     mod = _import_example("source_visit")
     out = mod.run()
     # Host source of the rule head: only the row the host inserted.
@@ -222,12 +179,7 @@ def test_source_visit_example_separates_host_source_from_model() -> None:
 
 
 def test_source_inspection_example_counts_without_interning() -> None:
-    """`examples/source_inspection.py` (#208) needs wirelog >= 0.72.0."""
-    from pyrewire._ffi._source import has_source_inspection_api
-
-    if not has_source_inspection_api():
-        pytest.skip("source inspection needs wirelog 0.72.0 or newer")
-
+    """`examples/source_inspection.py` (#208)."""
     mod = _import_example("source_inspection")
     out = mod.run()
     assert out["reach_a_d_derived"] is True

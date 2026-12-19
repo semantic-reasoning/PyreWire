@@ -17,7 +17,6 @@ from collections import Counter
 
 import pytest
 
-import pyrewire.session as session_mod
 from pyrewire import (
     ExecError,
     SourceQueryBusyError,
@@ -26,20 +25,13 @@ from pyrewire import (
     SourceQueryUnknownRelationError,
     SourceQueryUnsupportedError,
     SourceQueryWorkLimitError,
-    WirelogVersionError,
 )
 from pyrewire._core.callbacks import _REGISTRY
 from pyrewire._ffi import LIB
 from pyrewire._ffi._enums import ColumnType
-from pyrewire._ffi._source import has_source_visit_api
 from pyrewire.compound import CompoundArg
 from pyrewire.program import Program
 from pyrewire.session import EasySession, Session, SourceVisitResult, _Mode
-
-pytestmark = pytest.mark.skipif(
-    not has_source_visit_api(),
-    reason="loaded libwirelog does not export the source visit entry points",
-)
 
 EASY_SRC = """\
 .decl edge(a: symbol, b: symbol)
@@ -232,12 +224,6 @@ def test_max_rows_is_required(easy):
 def test_closed_session_raises(easy):
     easy.close()
     with pytest.raises(ExecError, match="closed"):
-        easy.source_rows("num", max_rows=BIG)
-
-
-def test_missing_symbol_raises_version_error(easy, monkeypatch):
-    monkeypatch.setattr(session_mod, "has_source_visit_api", lambda: False)
-    with pytest.raises(WirelogVersionError, match="0.73.0"):
         easy.source_rows("num", max_rows=BIG)
 
 
@@ -574,11 +560,7 @@ def test_session_visit_commits_no_new_mode():
         assert s._mode is _Mode.QUERY
 
 
-def test_session_closed_and_version(adv, monkeypatch):
-    monkeypatch.setattr(session_mod, "has_source_visit_api", lambda: False)
-    with pytest.raises(WirelogVersionError, match="0.73.0"):
-        adv.source_rows("num", max_rows=BIG)
-    monkeypatch.undo()
+def test_session_closed_raises(adv):
     adv.close()
     with pytest.raises(ExecError, match="closed"):
         adv.source_rows("num", max_rows=BIG)

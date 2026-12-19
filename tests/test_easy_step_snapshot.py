@@ -1,49 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0 OR GPL-3.0-or-later
-"""Tests for `EasySession.step` / `set_delta_callback` / `snapshot` (#10 + #11).
-
-The delta-mode machinery requires the wirelog#852 recursive-aggregation
-residue fix, which was merged on `wirelog/main` 2026-05-21 but is not
-yet in a tagged release. The tests skip themselves when the loaded
-libwirelog does not include the fix; CI matching the pinned
-`v0.41.0` tag therefore skips them rather than reporting spurious
-failures.
-
-Once wirelog cuts the next tag (tracked in wirelog#859), bump
-PyreWire's `WIRELOG_VERSION` and the skip clears automatically.
-"""
+"""Tests for `EasySession.step` / `set_delta_callback` / `snapshot` (#10 + #11)."""
 
 from __future__ import annotations
 
 import os
-import sys
 
 import pytest
 
 from pyrewire._core.errors import WirelogModeError
 from pyrewire.helpers import make_safe_print_delta
-
-# Local dev builds may be ahead of the tagged release (e.g. 0.41.99).
-# Skip when running against a pinned-tag CI build that predates #852.
-# The simplest signal is the runtime wirelog version: anything > 0.41.0
-# carries the fix.
-try:
-    import pyrewire as _pyrewire
-
-    _wirelog_ver = tuple(int(p) for p in _pyrewire.wirelog_version().split("."))
-except Exception:
-    _wirelog_ver = (0, 0, 0)
-
-pytestmark = pytest.mark.skipif(
-    _wirelog_ver <= (0, 41, 0),
-    reason=(
-        f"EasySession.step/snapshot needs wirelog > 0.41.0 (has wirelog#852); "
-        f"running libwirelog reports {'.'.join(str(p) for p in _wirelog_ver)}. "
-        "Tracked in wirelog#859."
-    ),
-)
-
-
-from pyrewire.session import EasySession  # noqa: E402
+from pyrewire.session import EasySession
 
 SRC = """
 .decl edge(x: int32, y: int32)
@@ -166,11 +132,3 @@ def test_snapshot_returns_list_of_tuples():
         assert isinstance(rows, list)
         for r in rows:
             assert isinstance(r, tuple)
-
-
-# Standalone guard test: keep flake8 happy by referencing `sys`.
-def test_module_uses_pytest_skipif_for_old_wirelog():
-    """Sanity assertion: pytestmark is non-None so the suite skips
-    when wirelog is too old."""
-    assert pytestmark is not None
-    assert sys.version_info >= (3, 10)

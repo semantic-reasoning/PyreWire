@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import pytest
 
-import pyrewire.session as session_mod
 from pyrewire import (
     ExecError,
     SourceQueryBusyError,
@@ -20,22 +19,10 @@ from pyrewire import (
     SourceQueryUnknownRelationError,
     SourceQueryUnsupportedError,
     SourceQueryWorkLimitError,
-    WirelogVersionError,
 )
 from pyrewire._ffi import LIB
-from pyrewire._ffi._source import has_source_inspection_api, has_source_visit_api
 from pyrewire.program import Program
 from pyrewire.session import EasySession, Session, _Mode
-
-pytestmark = pytest.mark.skipif(
-    not has_source_inspection_api(),
-    reason="loaded libwirelog does not export the source inspection entry points",
-)
-
-needs_visit = pytest.mark.skipif(
-    not has_source_visit_api(),
-    reason="loaded libwirelog does not export the source visit entry points",
-)
 
 EASY_SRC = """\
 .decl edge(a: symbol, b: symbol)
@@ -365,19 +352,6 @@ def test_closed_session_raises(easy):
         easy.lookup_symbol("a")
 
 
-def test_missing_symbols_raise_version_error(easy, monkeypatch):
-    monkeypatch.setattr(session_mod, "has_source_inspection_api", lambda: False)
-    calls = [
-        lambda: easy.source_count("num", [1, 2], max_rows=BIG),
-        lambda: easy.source_key_exists("num", 1, max_rows=BIG),
-        lambda: easy.source_validate("num"),
-        lambda: easy.lookup_symbol("a"),
-    ]
-    for call in calls:
-        with pytest.raises(WirelogVersionError, match="0.72.0"):
-            call()
-
-
 _STATUSES = [int(s) for s in SourceQueryStatus if s != SourceQueryStatus.OK] + [42]
 
 
@@ -412,7 +386,6 @@ _EASY_CALLS = {
 }
 
 
-@needs_visit
 @pytest.mark.parametrize("name", sorted(_EASY_CALLS))
 def test_inspection_inside_visit_is_refused(easy, name):
     easy.insert("num", [1, 1])
@@ -558,13 +531,7 @@ def test_session_inspection_commits_no_mode():
         assert s._mode is _Mode.UNSET
 
 
-def test_session_closed_and_version(adv, monkeypatch):
-    monkeypatch.setattr(session_mod, "has_source_inspection_api", lambda: False)
-    with pytest.raises(WirelogVersionError, match="0.72.0"):
-        adv.source_count("num", [1, 2], max_rows=BIG)
-    with pytest.raises(WirelogVersionError, match="Session.lookup_symbol"):
-        adv.lookup_symbol("a")
-    monkeypatch.undo()
+def test_session_closed_raises(adv):
     adv.close()
     with pytest.raises(ExecError, match="closed"):
         adv.source_validate("num")
@@ -601,7 +568,6 @@ _ADV_CALLS = {
 }
 
 
-@needs_visit
 @pytest.mark.parametrize("name", sorted(_ADV_CALLS))
 def test_session_inspection_inside_visit_is_refused(adv, name):
     adv.insert("num", [[1, 1]])

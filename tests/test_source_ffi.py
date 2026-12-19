@@ -9,24 +9,10 @@ import pytest
 
 import pyrewire._ffi._advanced  # noqa: F401  -- register session entry points
 import pyrewire._ffi._easy  # noqa: F401  -- register easy entry points
-from pyrewire import wirelog_version
 from pyrewire._ffi import LIB
 from pyrewire._ffi import _source as source_ffi
 from pyrewire._ffi._enums import SourceQueryStatus
 from pyrewire._ffi._types import EasySessionHandle, SessionHandle, SourceRowFn
-
-needs_visit = pytest.mark.skipif(
-    not source_ffi.has_source_visit_api(),
-    reason="loaded libwirelog does not export the source visit entry points",
-)
-
-
-def _version_tuple() -> tuple[int, ...] | None:
-    parts = wirelog_version().split(".")[:3]
-    try:
-        return tuple(int(p) for p in parts)
-    except ValueError:
-        return None
 
 
 def test_status_enum_matches_header_values():
@@ -60,25 +46,6 @@ def test_entry_points_named():
     )
 
 
-def test_runtime_at_least_073_exports_visit():
-    ver = _version_tuple()
-    if ver is None or ver < (0, 73, 0):
-        pytest.skip(f"runtime wirelog {wirelog_version()} predates 0.73.0")
-    assert source_ffi.has_source_visit_api()
-
-
-def test_missing_symbol_reports_no_api(monkeypatch):
-    monkeypatch.setattr(
-        source_ffi,
-        "SOURCE_VISIT_ENTRY_POINTS",
-        ("wirelog_session_source_visit", "wirelog_no_such_symbol_205"),
-    )
-    assert not source_ffi.has_source_visit_api()
-    # Registration is a guarded no-op rather than an AttributeError.
-    source_ffi._register()
-
-
-@needs_visit
 @pytest.mark.parametrize("name", source_ffi.SOURCE_VISIT_ENTRY_POINTS)
 def test_signatures_attached(name):
     fn = getattr(LIB, name)
@@ -122,7 +89,6 @@ def _visit(h, relation, ncols, max_rows, fn):
     return rc, visited.value, complete.value
 
 
-@needs_visit
 def test_raw_visit_ok_stop_and_work_limit(easy):
     for i in range(3):
         _insert(easy, i, i + 10)
@@ -144,7 +110,6 @@ def test_raw_visit_ok_stop_and_work_limit(easy):
     assert _visit(easy, b"e", 2, 2, collect) == (SourceQueryStatus.WORK_LIMIT, 2, False)
 
 
-@needs_visit
 def test_raw_visit_failure_statuses(easy):
     _insert(easy, 1, 2)
 
@@ -158,7 +123,6 @@ def test_raw_visit_failure_statuses(easy):
     assert _visit(easy, b"g", 1, 10, ok)[0] == SourceQueryStatus.UNSUPPORTED
 
 
-@needs_visit
 def test_raw_nested_visit_is_busy(easy):
     _insert(easy, 1, 2)
     inner: list[tuple[int, int, bool]] = []
@@ -178,11 +142,6 @@ def test_raw_nested_visit_is_busy(easy):
 
 # --- count / key / validate / lookup (#208) ---------------------------------
 
-needs_inspection = pytest.mark.skipif(
-    not source_ffi.has_source_inspection_api(),
-    reason="loaded libwirelog does not export the source inspection entry points",
-)
-
 
 def test_inspection_entry_points_named():
     assert source_ffi.SOURCE_INSPECTION_ENTRY_POINTS == (
@@ -195,27 +154,6 @@ def test_inspection_entry_points_named():
         "wirelog_easy_source_validate",
         "wirelog_easy_lookup_symbol",
     )
-
-
-def test_runtime_at_least_072_exports_inspection():
-    ver = _version_tuple()
-    if ver is None or ver < (0, 72, 0):
-        pytest.skip(f"runtime wirelog {wirelog_version()} predates 0.72.0")
-    assert source_ffi.has_source_inspection_api()
-
-
-def test_missing_inspection_symbol_reports_no_api(monkeypatch):
-    monkeypatch.setattr(
-        source_ffi,
-        "SOURCE_INSPECTION_ENTRY_POINTS",
-        ("wirelog_easy_source_count", "wirelog_no_such_symbol_208"),
-    )
-    assert not source_ffi.has_source_inspection_api()
-    # The visit family is judged on its own predicate.
-    assert source_ffi.has_source_visit_api() == all(
-        hasattr(LIB, n) for n in source_ffi.SOURCE_VISIT_ENTRY_POINTS
-    )
-    source_ffi._register()
 
 
 _INSPECTION_TAILS = {
@@ -241,7 +179,6 @@ _INSPECTION_TAILS = {
 }
 
 
-@needs_inspection
 @pytest.mark.parametrize("name", source_ffi.SOURCE_INSPECTION_ENTRY_POINTS)
 def test_inspection_signatures_attached(name):
     fn = getattr(LIB, name)
@@ -273,7 +210,6 @@ def _lookup(fn, h, text):
     return rc, out_id.value, found.value
 
 
-@needs_inspection
 def test_raw_easy_count_key_validate(easy):
     _insert(easy, 1, 2)
     _insert(easy, 1, 2)
@@ -291,7 +227,6 @@ def test_raw_easy_count_key_validate(easy):
     assert LIB.wirelog_easy_source_validate(easy, b"g", 1) == SourceQueryStatus.UNSUPPORTED
 
 
-@needs_inspection
 def test_raw_easy_lookup_does_not_intern(easy):
     miss = _lookup(LIB.wirelog_easy_lookup_symbol, easy, b"ghost-208")
     assert miss == (SourceQueryStatus.OK, -1, False)
@@ -304,7 +239,6 @@ def test_raw_easy_lookup_does_not_intern(easy):
     )
 
 
-@needs_inspection
 def test_raw_session_lookup_reads_program_intern():
     from pyrewire import Program, Session
 

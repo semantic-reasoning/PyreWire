@@ -19,11 +19,9 @@ from dataclasses import replace
 import pytest
 
 from pyrewire import Program, Session
-from pyrewire._core.errors import ExecError, TypedRowError, WirelogVersionError
+from pyrewire._core.errors import ExecError, TypedRowError
 from pyrewire._core.lanes import decode_lane, encode_lane
-from pyrewire._ffi._advanced import has_typed_row_api
 from pyrewire._ffi._enums import ColumnType, CompoundKind, TypedErrorCode
-from pyrewire._ffi._loader import _parse_version, _pep440_base
 from pyrewire._ffi._types import (
     TYPED_ERROR_STRUCT_SIZE,
     TYPED_ROW_ABI_VERSION,
@@ -32,7 +30,6 @@ from pyrewire._ffi._types import (
     TypedErrorStruct,
     TypedRowStruct,
 )
-from pyrewire._ffi._util import wirelog_version
 
 FLOAT_SRC = """
 .decl sample(a: int64, value: float)
@@ -53,16 +50,6 @@ FLOAT_INLINE_SRC = FLOAT_SRC + """
 sample(1, 2.5).
 sample(2, 3.5).
 """
-
-
-def _wirelog_older_than(minimum: tuple[int, int, int]) -> bool:
-    return _parse_version(_pep440_base(wirelog_version())) < minimum
-
-
-typed_api = pytest.mark.skipif(
-    _wirelog_older_than((0, 60, 0)),
-    reason="the typed row entry points first ship in wirelog 0.60.0",
-)
 
 
 # ----------------------------------------------------------------------
@@ -194,7 +181,6 @@ def test_non_integral_float_into_an_int_column_is_rejected():
 # ----------------------------------------------------------------------
 
 
-@typed_api
 def test_insert_typed_roundtrips_a_float_column():
     with Program.from_string(FLOAT_SRC) as prog, Session(prog) as s:
         s.insert_typed("sample", [(1, 2.5), (2, 3.5)])
@@ -203,7 +189,6 @@ def test_insert_typed_roundtrips_a_float_column():
     assert all(isinstance(row[1], float) for _rel, row, _diff in events)
 
 
-@typed_api
 def test_untyped_insert_rejects_a_float_where_typed_insert_accepts_it():
     """The regression this whole path exists to prevent.
 
@@ -216,7 +201,6 @@ def test_untyped_insert_rejects_a_float_where_typed_insert_accepts_it():
             s.insert("sample", [(1, 2.5)])
 
 
-@typed_api
 def test_untyped_delta_callback_is_refused_on_a_float_program():
     """Why `step_typed()` exists at all.
 
@@ -235,7 +219,6 @@ def test_untyped_delta_callback_is_refused_on_a_float_program():
         assert s.step_typed() == [("seen", (1, 2.5), 1)]
 
 
-@typed_api
 def test_snapshot_typed_reads_float_columns_the_untyped_path_cannot():
     """On a FLOAT program the untyped read path is refused outright.
 
@@ -253,7 +236,6 @@ def test_snapshot_typed_reads_float_columns_the_untyped_path_cannot():
             s.snapshot()
 
 
-@typed_api
 def test_snapshot_typed_and_snapshot_agree_on_an_int_only_program():
     """Where both paths are allowed, the typed one adds no distortion."""
     src = INT_SRC + "\nedge(1, 2).\nedge(2, 3).\n"
@@ -264,7 +246,6 @@ def test_snapshot_typed_and_snapshot_agree_on_an_int_only_program():
     assert typed_rows == raw_rows == [(1, 2), (2, 3)]
 
 
-@typed_api
 def test_insert_typed_canonicalizes_signed_zero():
     with Program.from_string(FLOAT_SRC) as prog, Session(prog) as s:
         s.insert_typed("sample", [(1, -0.0)])
@@ -275,7 +256,6 @@ def test_insert_typed_canonicalizes_signed_zero():
     assert math.copysign(1.0, value) > 0
 
 
-@typed_api
 def test_remove_typed_retracts_a_float_row():
     with Program.from_string(FLOAT_SRC) as prog, Session(prog) as s:
         s.insert_typed("sample", [(1, 2.5), (2, 3.5)])
@@ -284,7 +264,6 @@ def test_remove_typed_retracts_a_float_row():
         assert s.step_typed() == [("seen", (1, 2.5), -1)]
 
 
-@typed_api
 def test_remove_typed_with_negative_zero_retracts_a_positive_zero_row():
     """Both spellings canonicalize on ingress, so the retraction lands."""
     with Program.from_string(FLOAT_SRC) as prog, Session(prog) as s:
@@ -294,7 +273,6 @@ def test_remove_typed_with_negative_zero_retracts_a_positive_zero_row():
         assert s.step_typed() == [("seen", (1, 0.0), -1)]
 
 
-@typed_api
 def test_typed_path_works_for_a_plain_int_relation():
     """Nothing about the typed path is float-specific."""
     with Program.from_string(INT_SRC) as prog, Session(prog) as s:
@@ -303,7 +281,6 @@ def test_typed_path_works_for_a_plain_int_relation():
     assert events == [("reach", (1, 2), 1), ("reach", (2, 3), 1)]
 
 
-@typed_api
 def test_empty_rows_is_a_no_op():
     with Program.from_string(FLOAT_SRC) as prog, Session(prog) as s:
         s.insert_typed("sample", [])
@@ -311,7 +288,6 @@ def test_empty_rows_is_a_no_op():
         assert s.step_typed() == []
 
 
-@typed_api
 def test_registered_typed_callback_is_stored_but_never_invoked():
     """`fn` arms the trampoline; the events come back from `step_typed()`.
 
@@ -333,7 +309,6 @@ def test_registered_typed_callback_is_stored_but_never_invoked():
     assert calls == []
 
 
-@typed_api
 def test_clear_typed_delta_callback():
     with Program.from_string(FLOAT_SRC) as prog, Session(prog) as s:
         s.set_typed_delta_callback(lambda rel, row, diff: None)
@@ -345,27 +320,23 @@ def test_clear_typed_delta_callback():
 # ----------------------------------------------------------------------
 
 
-@typed_api
 def test_wrong_row_width_names_the_row_before_reaching_the_engine():
     with Program.from_string(FLOAT_SRC) as prog, Session(prog) as s:
         with pytest.raises(ValueError, match=r"row 1 has 1 cols, expected 2"):
             s.insert_typed("sample", [(1, 2.5), (2,)])
 
 
-@typed_api
 def test_undeclared_relation_raises_exec_error():
     with Program.from_string(FLOAT_SRC) as prog, Session(prog) as s:
         with pytest.raises(ExecError, match="no schema for relation"):
             s.insert_typed("nope", [(1, 2.5)])
 
 
-@typed_api
 def test_column_types_come_from_the_program_schema():
     with Program.from_string(FLOAT_SRC) as prog, Session(prog) as s:
         assert s._column_types("sample") == (ColumnType.INT64, ColumnType.FLOAT)
 
 
-@typed_api
 def test_typed_row_error_carries_the_engine_diagnostic():
     """A row wirelog rejects must arrive with its detail attached.
 
@@ -408,7 +379,6 @@ def test_typed_row_error_carries_the_engine_diagnostic():
     assert err.engine_message  # wirelog filled the caller-owned buffer
 
 
-@typed_api
 def test_non_finite_float_is_rejected_by_the_engine_naming_the_row():
     """The reachable `VALUE` error, through the real descriptor builder.
 
@@ -432,7 +402,6 @@ def test_non_finite_float_is_rejected_by_the_engine_naming_the_row():
         assert s.step_typed() == []
 
 
-@typed_api
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
 def test_every_non_finite_spelling_is_rejected(value):
     with Program.from_string(FLOAT_SRC) as prog, Session(prog) as s:
@@ -440,7 +409,6 @@ def test_every_non_finite_spelling_is_rejected(value):
             s.insert_typed("sample", [(1, value)])
 
 
-@typed_api
 def test_string_in_a_typed_row_is_rejected_rather_than_coerced():
     """`int("5")` is 5, which is a valid intern id for some other symbol.
 
@@ -453,7 +421,6 @@ def test_string_in_a_typed_row_is_rejected_rather_than_coerced():
             s.insert_typed("edge", [("5", 2)])
 
 
-@typed_api
 def test_snapshot_typed_reraises_a_decode_error_instead_of_truncating():
     """A raise inside the callback must not become a short row set.
 
@@ -483,7 +450,6 @@ def test_snapshot_typed_reraises_a_decode_error_instead_of_truncating():
     assert calls["n"] > 0  # the callback really ran
 
 
-@typed_api
 def test_typed_and_untyped_callbacks_do_not_share_a_handle():
     """Switching kinds must re-arm, not reuse the other kind's handle.
 
@@ -502,7 +468,6 @@ def test_typed_and_untyped_callbacks_do_not_share_a_handle():
         assert s.step() == [("reach", (1, 2), 1)]
 
 
-@typed_api
 def test_closing_a_session_clears_through_the_armed_kinds_entry_point():
     """`close()` must call the clear matching the armed kind.
 
@@ -548,7 +513,6 @@ def test_closing_a_session_clears_through_the_armed_kinds_entry_point():
         assert s._delta_cb is None
 
 
-@typed_api
 def test_snapshot_typed_releases_its_registry_slot_on_the_raising_path():
     """Pin the `finally: cb.close()`, not refcounting.
 
@@ -582,7 +546,6 @@ def test_snapshot_typed_releases_its_registry_slot_on_the_raising_path():
         assert len(callbacks_mod._REGISTRY) == before
 
 
-@typed_api
 def test_step_typed_rearms_after_an_untyped_callback_was_installed():
     """Switching kinds into `step_typed()` must re-arm, not reuse."""
     with Program.from_string(INT_SRC) as prog, Session(prog) as s:
@@ -594,7 +557,6 @@ def test_step_typed_rearms_after_an_untyped_callback_was_installed():
         assert s._delta_cb is not None and s._delta_cb.kind == "typed_delta"
 
 
-@typed_api
 def test_row_count_comes_from_what_was_built_not_a_second_len():
     """A `Sequence` whose `__len__` changes must not make C read past the end.
 
@@ -752,7 +714,6 @@ def test_encode_lane_accepts_numpy_scalars_when_numpy_is_present():
     assert decode_lane(encode_lane(np.float64(2.5), ColumnType.FLOAT), ColumnType.FLOAT) == 2.5
 
 
-@typed_api
 def test_inline_compound_relation_is_refused_with_a_clear_message():
     """`_column_types` builds a flat one-lane-per-column descriptor, which
     an inline compound column does not fit. Refuse loudly rather than hand
@@ -766,57 +727,3 @@ def test_inline_compound_relation_is_refused_with_a_clear_message():
 
         with pytest.raises(ExecError, match="inline compound"):
             s.insert_typed("edge", [(1, 2)])
-
-
-# ----------------------------------------------------------------------
-# Engines without the typed entry points.
-# ----------------------------------------------------------------------
-
-
-def test_typed_api_detection_agrees_with_the_engine_version():
-    """`has_typed_row_api()` must track the 0.60.0 boundary.
-
-    The loader only warns about an engine that does not report its
-    version, so PyreWire has to keep importing on one that lacks these
-    symbols - registering the argtypes unguarded would raise
-    `AttributeError` at import time and take the whole package down.
-    """
-    assert has_typed_row_api() is (not _wirelog_older_than((0, 60, 0)))
-
-
-@pytest.mark.parametrize(
-    "call",
-    [
-        pytest.param(lambda s: s.insert_typed("edge", [(1, 2)]), id="insert_typed"),
-        pytest.param(lambda s: s.remove_typed("edge", [(1, 2)]), id="remove_typed"),
-        pytest.param(lambda s: s.insert_typed("edge", []), id="insert_typed-empty"),
-        pytest.param(lambda s: s.snapshot_typed(), id="snapshot_typed"),
-        pytest.param(lambda s: s.step_typed(), id="step_typed"),
-        pytest.param(lambda s: s.set_typed_delta_callback(lambda *a: None), id="set-cb"),
-        pytest.param(lambda s: s.set_typed_delta_callback(None), id="clear-cb"),
-    ],
-)
-def test_every_typed_method_raises_version_error_without_the_symbols(call, monkeypatch):
-    """All five guards, not just `insert_typed`'s.
-
-    A mutation dropping the guard from any of the other four left the
-    suite green when only `insert_typed` was covered; the symbol is simply
-    absent on an older engine, so the failure would surface as a raw
-    ctypes `AttributeError` instead of this typed error.
-    """
-    from pyrewire._ffi import _advanced
-
-    monkeypatch.setattr(_advanced, "TYPED_ROW_ENTRY_POINTS", ("wirelog_no_such_symbol",))
-    with Program.from_string(INT_SRC) as prog, Session(prog) as s:
-        with pytest.raises(WirelogVersionError, match="0.60.0"):
-            call(s)
-
-
-def test_package_imports_without_the_typed_entry_points(monkeypatch):
-    """Simulate an older engine: the guard, not ctypes, must decide."""
-    from pyrewire._ffi import _advanced
-
-    monkeypatch.setattr(_advanced, "TYPED_ROW_ENTRY_POINTS", ("wirelog_no_such_symbol",))
-    assert _advanced.has_typed_row_api() is False
-    # Registration is a no-op in that state rather than an AttributeError.
-    _advanced._register()

@@ -6,35 +6,12 @@ Drives `EasySession.step()` through the three retraction phases:
 1. Insert symmetric friendship → derived `mutual` rows appear.
 2. Insert an unrelated edge → no new `mutual` rows.
 3. Retract one direction → `mutual` rows retract symmetrically.
-
-Skips when the loaded `libwirelog` is `<= 0.41.0` because the
-delta-mode machinery depends on wirelog#852 (tracked in wirelog#859).
 """
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
-
-import pytest
-
-
-def _wirelog_ver() -> tuple[int, ...]:
-    try:
-        import pyrewire
-
-        return tuple(int(p) for p in pyrewire.wirelog_version().split("."))
-    except Exception:  # noqa: BLE001
-        return (0, 0, 0)
-
-
-pytestmark = pytest.mark.skipif(
-    _wirelog_ver() <= (0, 41, 0),
-    reason=(
-        "Retraction test needs wirelog > 0.41.0 (wirelog#852); "
-        "running libwirelog is older. Tracked in wirelog#859."
-    ),
-)
 
 
 def _import_example() -> object:
