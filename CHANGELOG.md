@@ -79,6 +79,23 @@ wirelog floor and a validated wirelog ref (see
   `typed_code` argument is keyword-only, so the error could not be sent
   back from a worker process. Every PyreWire exception now keeps its
   type, arguments and attributes when pickled. (#209)
+- Insert and remove calls on `EasySession` and `Session` raise
+  `ValueError` for an integer that does not fit in a signed 64-bit lane,
+  and store or remove nothing. Before, they kept the low 64 bits without
+  an error, so `2**64 + 7` was stored as `7`, and removing it removed the
+  row `7`. `insert_batch` and `remove_batch` also refuse NaN, infinite
+  and out-of-range values in float and complex arrays, which were stored
+  as another number, in most cases `-2**63`. To store an unsigned 64-bit value such
+  as a hash in an `int64` column, convert it first:
+  `h - 2**64 if h >= 2**63 else h`, or `arr.astype(np.int64)` for a
+  `uint64` array.
+  Some exception types change. `insert_typed` and `remove_typed` raise
+  `ValueError` instead of `TypedRowError` for such an integer in an
+  `int32` column, so `except ExecError` no longer catches it. They also
+  raise `ValueError` instead of `OverflowError` for a number such as
+  `Fraction(10**400)` in an integer column. Object and string arrays and
+  infinities in a list raise `ValueError` instead of `OverflowError`.
+  (#223)
 
 ## [1.1.4] - 2026-11-25
 
