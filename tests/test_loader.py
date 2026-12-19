@@ -97,6 +97,15 @@ def test_verify_version_raises_below_minimum():
         assert reported.decode() in str(excinfo.value)
 
 
+@pytest.mark.parametrize("reported", ["0.52.0", "0.72.0", "0.72.99"])
+def test_verify_version_rejects_engines_before_073(reported):
+    """The floor is 0.73.0, the first release with the source visit calls."""
+    fake = MagicMock()
+    fake.wirelog_version_string = lambda: reported.encode()
+    with pytest.raises(WirelogVersionError, match="minimum wirelog 0.73.0"):
+        _verify_version(fake)
+
+
 def test_windows_load_registers_dependency_search_path(monkeypatch, tmp_path):
     """Windows must register the DLL directory before `ctypes.CDLL` loads
     `wirelog-1.dll`, otherwise sibling dependencies may not be found.

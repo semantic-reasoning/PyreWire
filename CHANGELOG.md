@@ -22,9 +22,9 @@ wirelog floor and a validated wirelog ref (see
   from inside its own visit callback raises `SourceQueryBusyError` before
   reaching the C library, where closing would abort the process. See
   `examples/source_visit.py` and the Source visit semantics page. (#205)
-- The visit needs wirelog 0.73.0 or newer. On an older runtime the
-  package still imports (the minimum compatible runtime stays `0.52.0`)
-  and the new methods raise `WirelogVersionError`.
+- The visit needs wirelog 0.73.0, which is now the minimum runtime
+  version. Importing PyreWire with an older libwirelog raises
+  `WirelogVersionError`; see Changed below.
 - `source_count`, `source_key_exists`, `source_validate` and
   `lookup_symbol` on `EasySession` and `Session` wrap the rest of
   wirelog's host source inspection (`wirelog_easy_source_count`,
@@ -34,8 +34,7 @@ wirelog floor and a validated wirelog ref (see
   it; inspecting never grows the intern table. `AsyncEasySession` and
   `AsyncSession` gain these four plus `source_rows`. See
   `examples/source_inspection.py` and the Source inspection semantics
-  page. These calls need wirelog 0.72.0 or newer and raise
-  `WirelogVersionError` on an older runtime. A symbol lookup that fails
+  page. These calls need wirelog 0.72.0 or newer. A symbol lookup that fails
   while `source_count` or `source_key_exists` encodes a row is reported
   under that call's name, relation and `max_rows`, and the message names
   the symbol. So is a failed relation check when the row holds a symbol
@@ -63,11 +62,11 @@ wirelog floor and a validated wirelog ref (see
 - The current development pin for bundled and validated wirelog builds
   moves from `v0.72.0` to `v0.73.0` at peeled SHA
   `ab4ca8f5c7110acd897b60bc9da16ea6faf911d3`.
-- The minimum compatible runtime wirelog version remains `0.52.0`.
-  wirelog 0.73.0 adds `wirelog_easy_source_visit` and
-  `wirelog_session_source_visit` relative to 0.72.0, removes no exports,
-  and keeps the library SONAME, so no PyreWire code stops supporting
-  `0.52.0`.
+- The minimum compatible runtime wirelog version is raised from
+  `0.52.0` to `0.73.0`. The loader now rejects any older libwirelog at
+  import time with `WirelogVersionError`, so source installs must provide
+  a system `libwirelog` of `0.73.0` or newer. Wheels are unaffected
+  because they bundle the validated build.
 - Update wheel and release workflows to `pypa/cibuildwheel@v4.4.0`.
 
 ### Fixed

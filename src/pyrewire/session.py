@@ -189,9 +189,8 @@ def _require_source_visit_api(method: str) -> None:
     if not has_source_visit_api():
         raise WirelogVersionError(
             f"{method} requires libwirelog with the source visit entry points "
-            f"(wirelog >= 0.73.0); the loaded engine does not export them. The "
-            f"loader floor still admits 0.52.0, so a source install against an "
-            f"older system libwirelog reaches this."
+            f"(wirelog >= 0.73.0); the loaded engine does not export them. "
+            f"Install a compatible libwirelog or set WIRELOG_LIB to one."
         )
 
 
@@ -315,9 +314,8 @@ def _require_source_inspection_api(method: str) -> None:
     if not has_source_inspection_api():
         raise WirelogVersionError(
             f"{method} requires libwirelog with the source inspection entry points "
-            f"(wirelog >= 0.72.0); the loaded engine does not export them. The "
-            f"loader floor still admits 0.52.0, so a source install against an "
-            f"older system libwirelog reaches this."
+            f"(wirelog >= 0.72.0); the loaded engine does not export them. "
+            f"Install a compatible libwirelog or set WIRELOG_LIB to one."
         )
 
 
@@ -1437,8 +1435,7 @@ class Session(AbstractContextManager["Session"]):
             raise WirelogVersionError(
                 f"Session.{method} requires libwirelog with the typed row entry "
                 f"points (wirelog >= 0.60.0); the loaded engine does not export "
-                f"them. The loader floor still admits 0.52.0, so a source install "
-                f"against an older system libwirelog reaches this."
+                f"them. Install a compatible libwirelog or set WIRELOG_LIB to one."
             )
 
     def _column_types(self, relation: str) -> tuple[ColumnType, ...]:

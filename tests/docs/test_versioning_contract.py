@@ -137,7 +137,7 @@ def test_versioning_documents_current_development_wirelog_pin():
     assert "current development branch" in text
     assert "v0.73.0" in text
     assert PINNED_WIRELOG_SHA in text
-    assert "minimum compatible runtime wirelog version remains `0.52.0`" in text
+    assert "minimum compatible runtime wirelog version is `0.73.0`" in text
 
 
 def test_versioning_explains_sdist_and_wheel_wirelog_behavior():
@@ -168,7 +168,7 @@ def test_wirelog_pins_and_loader_floor_match_current_contract():
     assert cibw["windows"]["environment"]["WIRELOG_VERSION"] == PINNED_WIRELOG_SHA
 
     assert re.search(
-        r"^MINIMUM_WIRELOG_VERSION:\s*tuple\[int, int, int\]\s*=\s*\(0,\s*52,\s*0\)",
+        r"^MINIMUM_WIRELOG_VERSION:\s*tuple\[int, int, int\]\s*=\s*\(0,\s*73,\s*0\)",
         loader,
         re.MULTILINE,
     )

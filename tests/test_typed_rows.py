@@ -769,24 +769,21 @@ def test_inline_compound_relation_is_refused_with_a_clear_message():
 
 
 # ----------------------------------------------------------------------
-# Older engines.
+# Engines without the typed entry points.
 # ----------------------------------------------------------------------
 
 
 def test_typed_api_detection_agrees_with_the_engine_version():
     """`has_typed_row_api()` must track the 0.60.0 boundary.
 
-    The loader floor still admits wirelog 0.52.0, so PyreWire has to keep
-    importing there - registering these argtypes unguarded would raise
+    The loader only warns about an engine that does not report its
+    version, so PyreWire has to keep importing on one that lacks these
+    symbols - registering the argtypes unguarded would raise
     `AttributeError` at import time and take the whole package down.
     """
     assert has_typed_row_api() is (not _wirelog_older_than((0, 60, 0)))
 
 
-@pytest.mark.skipif(
-    not _wirelog_older_than((0, 60, 0)),
-    reason="covers the pre-0.60.0 engine path",
-)
 @pytest.mark.parametrize(
     "call",
     [
@@ -799,7 +796,7 @@ def test_typed_api_detection_agrees_with_the_engine_version():
         pytest.param(lambda s: s.set_typed_delta_callback(None), id="clear-cb"),
     ],
 )
-def test_every_typed_method_raises_version_error_on_an_older_engine(call):
+def test_every_typed_method_raises_version_error_without_the_symbols(call, monkeypatch):
     """All five guards, not just `insert_typed`'s.
 
     A mutation dropping the guard from any of the other four left the
@@ -807,6 +804,9 @@ def test_every_typed_method_raises_version_error_on_an_older_engine(call):
     absent on an older engine, so the failure would surface as a raw
     ctypes `AttributeError` instead of this typed error.
     """
+    from pyrewire._ffi import _advanced
+
+    monkeypatch.setattr(_advanced, "TYPED_ROW_ENTRY_POINTS", ("wirelog_no_such_symbol",))
     with Program.from_string(INT_SRC) as prog, Session(prog) as s:
         with pytest.raises(WirelogVersionError, match="0.60.0"):
             call(s)
