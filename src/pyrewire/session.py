@@ -41,7 +41,7 @@ from ._core.errors import (
     raise_for_source_status,
 )
 from ._core.intern import InternTable
-from ._core.lanes import LaneInput, LaneValue, encode_lane
+from ._core.lanes import LaneInput, LaneValue, check_int64, encode_lane
 from ._ffi import LIB
 from ._ffi import _advanced as _advanced_ffi  # noqa: F401  -- registers argtypes
 from ._ffi import _easy as _easy_ffi  # noqa: F401  -- registers argtypes
@@ -271,8 +271,6 @@ def _run_source_visit(
 
 # --- host source inspection helpers (#208) ----------------------------------
 
-_INT64_MIN = -(2**63)
-_INT64_MAX = 2**63 - 1
 _UINT32_MAX = 2**32 - 1
 
 _SYMBOL_SHOWN_CHARS = 32
@@ -350,13 +348,6 @@ def _validate_ncols(ncols: object) -> int:
     if not 1 <= width <= _UINT32_MAX:
         raise ValueError(f"ncols must be between 1 and 2**32 - 1, got {width}")
     return int(width)
-
-
-def _check_int64(value: int) -> int:
-    """Refuse an int outside int64: ctypes would truncate it silently."""
-    if not _INT64_MIN <= value <= _INT64_MAX:
-        raise ValueError(f"value {value} does not fit in a signed 64-bit lane")
-    return value
 
 
 def _probe_values(row: object) -> list[object]:
@@ -834,7 +825,7 @@ class EasySession(AbstractContextManager["EasySession"]):
         if isinstance(value, bool):
             return 1 if value else 0
         if isinstance(value, int):
-            return _check_int64(int(value))
+            return check_int64(int(value))
         if isinstance(value, float):
             return ctypes.c_int64.from_buffer_copy(ctypes.c_double(value)).value
         if isinstance(value, str):
@@ -1580,11 +1571,13 @@ class Session(AbstractContextManager["Session"]):
                 row and column.
             ExecError: the relation is undeclared, or declares an `inline`
                 compound column.
-            ValueError: a row's width disagrees with the schema, or a
-                non-integral float was given for an integer column.
+            ValueError: a row's width disagrees with the schema, or an
+                integer column was given a non-integral float or a value
+                that does not fit in 64 bits.
             TypeError: a `str`, or a value that is neither integer-like
                 nor float-like, appeared in a row.
-            OverflowError: a value is too large to convert to a float.
+            OverflowError: a value for a FLOAT column is too large to
+                convert to a float.
         """
         _refuse_during_source_visit(self, "insert_typed")
         self._require_typed_row_api("insert_typed()")
@@ -1598,6 +1591,9 @@ class Session(AbstractContextManager["Session"]):
         the same lane bits, which is why `insert_typed`'s zero
         canonicalization matters here: removing `-0.0` retracts a row
         inserted as `+0.0`.
+
+        Raises the same exceptions as `insert_typed`, before any row is
+        removed.
         """
         _refuse_during_source_visit(self, "remove_typed")
         self._require_typed_row_api("remove_typed()")
@@ -1992,7 +1988,7 @@ class Session(AbstractContextManager["Session"]):
                 f"unsupported row value type: {type(value).__name__} "
                 f"(expected an int, or a str to look up)"
             ) from None
-        return _check_int64(int(lane))
+        return check_int64(int(lane))
 
     def _declared_width(self, relation: str) -> int:
         return _source_query_width(self._program.schema(relation))
