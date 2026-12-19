@@ -48,6 +48,35 @@ exception class, not on the message.
 - [`WirelogInternError`][pyrewire.WirelogInternError] — raised
   when a symbol-id reverse lookup fails.
 
+### Typed-row errors (not produced by `check()`)
+
+`Session.insert_typed` and `Session.remove_typed` raise
+[`TypedRowError`][pyrewire.TypedRowError] when wirelog rejects a row and reports
+why, for example a NaN in a `float` column or `2**40` in an `int32` column. It
+subclasses
+[`ExecError`][pyrewire.ExecError], so existing `except ExecError` handlers still
+catch it. `row_index` and `column` locate the problem, or are `None` when wirelog
+reported no position. `engine_message` is wirelog's own text, or `None`.
+`typed_code` is an `int`; compare it with
+[`TypedErrorCode`][pyrewire.TypedErrorCode], and do not read `exc.code`, which is
+the inherited `ExecError` code.
+
+| `TypedErrorCode` | Value | Meaning |
+|---|---|---|
+| `NONE` | 0 | no typed error reported; never raised as `TypedRowError` |
+| `DESCRIPTOR` | 1 | the row descriptor is malformed |
+| `SCHEMA` | 2 | the descriptor disagrees with the relation |
+| `VALUE` | 3 | a value cannot be represented in its column |
+
+PyreWire finds some problems before it calls wirelog, and those do not raise
+`TypedRowError`. For example, a row of the wrong width raises `ValueError`, a
+`str` value raises `TypeError`, and an undeclared relation raises plain
+`ExecError`. The `Raises` section of `Session.insert_typed` has the full list.
+
+Do not rely on `TypedRowError` to catch integer overflow. PyreWire keeps only the
+low 64 bits of an integer before wirelog sees it, so `2**63` in an `int64` column
+is stored as `-2**63` without an error.
+
 ### Source-query statuses (not produced by `check()`)
 
 The host source visit calls (`EasySession.source_visit`,
@@ -97,6 +126,8 @@ except ParseError as exc:
 
 ::: pyrewire.ExecError
 
+::: pyrewire.TypedRowError
+
 ::: pyrewire.WirelogMemoryError
 
 ::: pyrewire.WirelogIOError
@@ -122,3 +153,5 @@ except ParseError as exc:
 ::: pyrewire.SourceQueryWorkLimitError
 
 ::: pyrewire.SourceQueryStatus
+
+::: pyrewire.TypedErrorCode

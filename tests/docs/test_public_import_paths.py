@@ -68,3 +68,18 @@ def test_docs_name_no_private_import_path() -> None:
         if _PRIVATE_PATH_RE.search(line)
     ]
     assert not hits, "private import paths in the docs:\n" + "\n".join(hits)
+
+
+def test_error_reference_documents_every_public_exception() -> None:
+    # Imported here so that the path checks above run without libwirelog.
+    import pyrewire
+
+    page = (_ROOT / "docs/reference/errors.md").read_text(encoding="utf-8")
+    documented = set(re.findall(r"^::: pyrewire\.(\w+)$", page, re.MULTILINE))
+    expected = {
+        name
+        for name in pyrewire.__all__
+        if isinstance(getattr(pyrewire, name), type)
+        and issubclass(getattr(pyrewire, name), pyrewire.WirelogError)
+    } | {"SourceQueryStatus", "TypedErrorCode"}
+    assert expected - documented == set()
