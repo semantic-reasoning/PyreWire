@@ -41,7 +41,7 @@ from ._core.errors import (
     raise_for_source_status,
 )
 from ._core.intern import InternTable
-from ._core.lanes import LaneInput, LaneValue, check_int64, encode_lane
+from ._core.lanes import INT64_MAX, INT64_MIN, LaneInput, LaneValue, check_int64, encode_lane
 from ._ffi import LIB
 from ._ffi import _advanced as _advanced_ffi  # noqa: F401  -- registers argtypes
 from ._ffi import _easy as _easy_ffi  # noqa: F401  -- registers argtypes
@@ -350,6 +350,24 @@ def _validate_ncols(ncols: object) -> int:
     if not 1 <= width <= _UINT32_MAX:
         raise ValueError(f"ncols must be between 1 and 2**32 - 1, got {width}")
     return int(width)
+
+
+def _check_array_range(arr: Any) -> None:
+    """Refuse an array holding a value that `astype(int64)` would change.
+
+    Among numeric arrays only float, complex and 64-bit unsigned ones can
+    hold one. NaN and the infinities survive `min` / `max`, so looking at
+    those two is enough.
+    """
+    kind, size = arr.dtype.kind, arr.dtype.itemsize
+    if not arr.size or not (kind in "fc" or (kind == "u" and size == 8)):
+        return
+    if kind == "c":  # `astype` keeps the real part
+        arr = arr.real
+    for bound in (arr.min(), arr.max()):
+        if not _np.isfinite(bound):
+            raise ValueError(f"value {bound} does not fit in a signed 64-bit lane")
+        check_int64(int(bound))
 
 
 def _probe_values(row: object) -> list[object]:
@@ -1387,11 +1405,24 @@ class Session(AbstractContextManager["Session"]):
             if len(r) != ncols:
                 raise ValueError(f"row {i} has {len(r)} cols, expected {ncols} (first row)")
             for j, v in enumerate(r):
-                flat[i * ncols + j] = int(v)
+                try:
+                    value = int(v)
+                except OverflowError as exc:  # an infinity
+                    raise ValueError(f"value {v} does not fit in a signed 64-bit lane") from exc
+                # Compared here, not in `check_int64`: a call per value is
+                # measurable on a large list, and ctypes would cut it silently.
+                if not INT64_MIN <= value <= INT64_MAX:
+                    check_int64(value)
+                flat[i * ncols + j] = value
         return flat, len(rows), ncols
 
     def insert(self, relation: str, rows: Sequence[Sequence[int]]) -> None:
-        """Batched insert. Every value must already be an `int64`."""
+        """Batched insert. Every value must already be an `int64`.
+
+        Raises:
+            ValueError: a value does not fit in a signed 64-bit lane, or the
+                rows differ in width. No row is inserted.
+        """
         _refuse_during_source_visit(self, "insert")
         self._require_mode(_Mode.INCREMENTAL)
         flat, nrows, ncols = self._flatten(rows)
@@ -1408,7 +1439,12 @@ class Session(AbstractContextManager["Session"]):
         check(rc)
 
     def remove(self, relation: str, rows: Sequence[Sequence[int]]) -> None:
-        """Batched retract (z-set multiplicity decrement by 1 per row)."""
+        """Batched retract (z-set multiplicity decrement by 1 per row).
+
+        Raises:
+            ValueError: a value does not fit in a signed 64-bit lane, or the
+                rows differ in width. No row is removed.
+        """
         _refuse_during_source_visit(self, "remove")
         self._require_mode(_Mode.INCREMENTAL)
         flat, nrows, ncols = self._flatten(rows)
@@ -1723,23 +1759,39 @@ class Session(AbstractContextManager["Session"]):
         """Batched insert that accepts a 2-D `int64` NumPy array (or any
         2-D sequence of ints). When the input is an ndarray that is
         already `int64` and C-contiguous, wirelog reads the buffer
-        directly without copying.
+        directly without copying. Any other array is converted, and the
+        mask of a masked array is ignored.
+
+        Raises:
+            ValueError: a value does not fit in a signed 64-bit lane (NaN and
+                the infinities never do), or the rows are not 2-D. No row is
+                inserted.
         """
         _refuse_during_source_visit(self, "insert_batch")
         self._require_mode(_Mode.INCREMENTAL)
         self._batch_iud(relation, rows, LIB.wirelog_session_insert)
 
     def remove_batch(self, relation: str, rows: Any) -> None:
-        """Like `insert_batch` but emits z-set decrements."""
+        """Like `insert_batch` but emits z-set decrements.
+
+        Raises the same exceptions as `insert_batch`, before any row is
+        removed.
+        """
         _refuse_during_source_visit(self, "remove_batch")
         self._require_mode(_Mode.INCREMENTAL)
         self._batch_iud(relation, rows, LIB.wirelog_session_remove)
 
     def _batch_iud(self, relation: str, rows: Any, fn: Any) -> None:
         if _np is not None and isinstance(rows, _np.ndarray):
-            arr = rows
+            # The base array, because a masked array hides cells from `min`
+            # and `max`, and from `tolist`, that are still sent below.
+            arr = _np.asarray(rows)
             if arr.ndim != 2:
                 raise ValueError(f"rows ndarray must be 2-D, got ndim={arr.ndim}")
+            if arr.dtype.kind in "OSTU":  # objects and text take the list path
+                self._batch_iud(relation, arr.tolist(), fn)
+                return
+            _check_array_range(arr)
             if arr.dtype != _np.int64:
                 arr = arr.astype(_np.int64, copy=False)
             if not arr.flags["C_CONTIGUOUS"]:

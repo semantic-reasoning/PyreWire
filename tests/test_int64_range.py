@@ -8,11 +8,13 @@ the row 7.
 
 from __future__ import annotations
 
+import ctypes
 from collections.abc import Iterator
 from fractions import Fraction
 
 import pytest
 
+import pyrewire.session as session_mod
 from pyrewire import CompoundArg, EasySession, Program, Session, TypedRowError
 from pyrewire._core.lanes import decode_lane, encode_lane
 from pyrewire._ffi._enums import ColumnType
@@ -189,3 +191,148 @@ def test_easy_insert_accepts_a_compound_handle():
         handle = s.make_compound("f", [CompoundArg(ColumnType.INT64, 1)]).handle
         s.insert("n", [handle])
         assert s.source_rows("n", max_rows=20) == [(handle,)]
+
+
+# --- Session rows and batches ----------------------------------------------
+
+
+@pytest.mark.parametrize("value", OUTSIDE)
+@pytest.mark.parametrize("method", ["insert", "insert_batch"])
+def test_session_insert_refuses_the_whole_call(session, method, value):
+    with pytest.raises(ValueError, match=SIGNED):
+        getattr(session, method)("n", [[1], [value]])
+    assert _rows(session) == []
+    getattr(session, method)("n", [[1]])  # the session stays usable
+    assert _rows(session) == [(1,)]
+
+
+@pytest.mark.parametrize("value", OUTSIDE)
+@pytest.mark.parametrize("method", ["remove", "remove_batch"])
+def test_session_remove_refuses_the_whole_call(session, method, value):
+    stored = [(0,), (7,), (INT64_MAX,), (INT64_MIN,)]
+    session.insert("n", stored)
+    with pytest.raises(ValueError, match=SIGNED):
+        getattr(session, method)("n", [[7], [value]])
+    assert _rows(session) == sorted(stored)
+
+
+@pytest.mark.parametrize("suffix", ["", "_batch"])
+def test_session_rows_accept_the_int64_bounds(session, suffix):
+    bounds = [(INT64_MIN,), (INT64_MAX,)]
+    getattr(session, f"insert{suffix}")("n", bounds)
+    assert _rows(session) == bounds
+    getattr(session, f"remove{suffix}")("n", bounds)
+    assert _rows(session) == []
+
+
+@pytest.mark.parametrize("method", ["insert", "insert_batch"])
+def test_session_rows_refuse_infinity(session, method):
+    with pytest.raises(ValueError, match=SIGNED):
+        getattr(session, method)("n", [[1], [float("inf")]])
+    assert _rows(session) == []
+
+
+@pytest.mark.parametrize("method", ["insert", "insert_batch"])
+def test_untyped_rows_do_not_check_the_int32_range(method):
+    with Program.from_string(INT32_SRC) as prog, Session(prog) as s:
+        getattr(s, method)("n", [[2**40]])
+        assert s.step() == [("o", (2**40,), 1)]
+
+
+def test_insert_batch_checks_lists_without_numpy(session, monkeypatch):
+    monkeypatch.setattr(session_mod, "_np", None)
+    with pytest.raises(ValueError, match=SIGNED):
+        session.insert_batch("n", [[2**63]])
+    assert _rows(session) == []
+
+
+@pytest.mark.parametrize(
+    "value, dtype",
+    [
+        (2**63, "uint64"),
+        (2**64 - 1, "uint64"),
+        (2**63, ">u8"),
+        (2**63, object),
+        (INT64_MIN - 1, object),
+        (2**70, object),
+        (float("inf"), object),
+        (2**70, "str"),
+        (2**70, "bytes"),
+        (complex(1e30, 1), "complex128"),
+        (complex("nan"), "complex64"),
+        (2.0**63, "float32"),
+        (2.0**63, "float64"),
+        (2.0**63, "longdouble"),
+        *[
+            (value, dtype)
+            for value in (float("nan"), float("inf"), float("-inf"))
+            for dtype in ("float16", "float32", "float64", "longdouble")
+        ],
+    ],
+)
+def test_arrays_refuse_values_outside_int64(session, value, dtype):
+    np = pytest.importorskip("numpy")
+    arr = np.array([[7], [value]], dtype=dtype)
+    with pytest.raises(ValueError, match=SIGNED):
+        session.insert_batch("n", arr)
+    assert _rows(session) == []
+    session.insert("n", [(7,), (INT64_MIN,)])  # what a cut value would remove
+    with pytest.raises(ValueError, match=SIGNED):
+        session.remove_batch("n", arr)
+    assert _rows(session) == [(INT64_MIN,), (7,)]
+
+
+@pytest.mark.parametrize(
+    "value, dtype",
+    [
+        (INT64_MAX, "int64"),
+        (INT64_MAX, "uint64"),
+        (INT64_MAX, ">u8"),
+        (INT64_MAX, object),
+        (INT64_MIN, object),
+        (INT64_MIN, "str"),
+        (-(2.0**63), "float32"),
+        (-(2.0**63), "float64"),
+        (255, "uint8"),
+        (True, "bool"),
+    ],
+)
+def test_arrays_accept_values_inside_int64(session, value, dtype):
+    np = pytest.importorskip("numpy")
+    arr = np.array([[value]], dtype=dtype)
+    session.insert_batch("n", arr)
+    assert _rows(session) == [(int(value),)]
+    session.remove_batch("n", arr)
+    assert _rows(session) == []
+
+
+@pytest.mark.parametrize("dtype", ["uint64", object])
+def test_masked_arrays_are_checked_on_the_data_that_is_sent(session, dtype):
+    """The mask is not consulted, so a masked cell is stored like any other."""
+    np = pytest.importorskip("numpy")
+    mask = [[False], [True]]
+    session.insert_batch("n", np.ma.array([[1], [2]], dtype=dtype, mask=mask))
+    assert _rows(session) == [(1,), (2,)]
+    with pytest.raises(ValueError, match=SIGNED):
+        session.insert_batch("n", np.ma.array([[1], [2**63]], dtype=dtype, mask=mask))
+    assert _rows(session) == [(1,), (2,)]
+
+
+@pytest.mark.parametrize("dtype", ["int64", "uint64", "float64", object])
+def test_empty_arrays_are_a_noop(session, dtype):
+    np = pytest.importorskip("numpy")
+    session.insert_batch("n", np.empty((0, 1), dtype=dtype))
+    assert _rows(session) == []
+
+
+def test_int64_arrays_are_passed_without_a_copy(session):
+    np = pytest.importorskip("numpy")
+    arr = np.arange(6, dtype=np.int64).reshape(3, 2)
+    seen: list[int | None] = []
+
+    def fake(handle, relation, buf, nrows, ncols):
+        seen.append(ctypes.cast(buf, ctypes.c_void_p).value)
+        return 0
+
+    session._batch_iud("n", arr, fake)
+    assert seen == [arr.ctypes.data]
