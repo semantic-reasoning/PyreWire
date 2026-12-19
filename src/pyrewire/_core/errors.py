@@ -194,8 +194,11 @@ class WirelogMemoryError(WirelogError):
 
 
 class WirelogIOError(WirelogError):
-    """Raised when an I/O adapter registry operation fails (``WIRELOG_ERR_IO``,
-    code 5).
+    """Raised when an I/O operation fails (``WIRELOG_ERR_IO``, code 5).
+
+    Raised by ``BatchProgram`` when an I/O adapter's ``read`` or ``validate``
+    fails.  The message names the adapter, the relation and the reason, and
+    ``__cause__`` is the adapter's exception.
 
     Raised directly (without going through ``check()``) by the I/O adapter
     registry in ``io_adapter.py`` when ``wirelog_io_register_adapter`` or

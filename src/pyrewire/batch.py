@@ -34,6 +34,7 @@ from ._ffi import LIB
 from ._ffi import _executor as _executor_ffi  # noqa: F401  -- registers argtypes
 from ._ffi._enums import ColumnType
 from ._ffi._types import ExecutorHandle, ResultHandle
+from .io_adapter import capture_adapter_failure
 from .program import Program, Schema
 
 
@@ -80,8 +81,11 @@ class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
         if self._executor.value:
             return
         rc = ctypes.c_int(0)
-        h = LIB.wirelog_executor_create(self._program._handle, ctypes.byref(rc))
+        # Creating the executor loads every `.input` relation.
+        with capture_adapter_failure() as failure:
+            h = LIB.wirelog_executor_create(self._program._handle, ctypes.byref(rc))
         if not h:
+            failure.raise_if_set()
             _raise_exec(rc.value)
         self._executor = ExecutorHandle(h)
 
@@ -100,7 +104,13 @@ class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
             _raise_exec(rc.value)
 
     def evaluate(self) -> Result:
-        """Run the executor and return a `Result` handle."""
+        """Run the executor and return a `Result` handle.
+
+        Raises:
+            WirelogIOError: an I/O adapter failed to load an `.input`
+                relation; `__cause__` is its exception. Close this program
+                and create a new one to try again.
+        """
         self._check_open()
         self._ensure_executor()
         rc = ctypes.c_int(0)
@@ -128,15 +138,23 @@ class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
         """Process every `.input` directive in the program.
 
         Maps to `wirelog_load_input_files`. Resolves CSV paths relative
-        to the working directory.
+        to the working directory. Creating the executor already loads the
+        same directives, so an I/O adapter may be read twice.
+
+        Raises:
+            WirelogIOError: an I/O adapter failed to load an `.input`
+                relation; `__cause__` is its exception. Close this program
+                and create a new one to try again.
         """
         self._check_open()
         self._ensure_executor()
-        rc = LIB.wirelog_load_input_files(
-            self._program._handle,
-            ctypes.cast(self._executor, ctypes.c_void_p),
-        )
+        with capture_adapter_failure() as failure:
+            rc = LIB.wirelog_load_input_files(
+                self._program._handle,
+                ctypes.cast(self._executor, ctypes.c_void_p),
+            )
         if rc != 0:
+            failure.raise_if_set()
             check(rc)
 
     def optimizer_debug(self) -> str:

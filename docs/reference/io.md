@@ -43,12 +43,22 @@ with BatchProgram.from_string(SRC) as program:
 
 If `read()` raises, or returns a row or cell that cannot be loaded, the load
 fails with [`WirelogIOError`][pyrewire.WirelogIOError] and none of the rows are
-used. After a failed load, close the `BatchProgram` and create a new one.
+used. The message names the adapter, the relation and the reason, and gives the
+position of a bad cell as `row 1, column 0`, counted from 0. `__cause__` is the
+exception behind it. `validate()` failures are reported the same way. After a
+failed load, close the `BatchProgram` and create a new one.
+
+`KeyboardInterrupt` and `SystemExit` are not wrapped, so Ctrl-C and `sys.exit()`
+during a read stop the program as usual. With `AsyncBatchProgram`, a
+`sys.exit()` in an adapter stops the event loop.
 
 `read()` can run more than once for one program, for example when
 `load_input_files()` is called, so it must return the same rows each time. It
 runs on the thread that loads the program; for `AsyncBatchProgram`, that is the
-proxy's worker thread. `ctx` is valid only during the call.
+proxy's worker thread.
+
+`ctx` is valid only during the call that received it. Using it later, such as
+using the `ctx` of `validate()` in `read()`, raises `RuntimeError`.
 
 ## API
 

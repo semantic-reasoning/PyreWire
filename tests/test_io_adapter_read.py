@@ -8,13 +8,19 @@ success code. wirelog then loaded an empty relation.
 
 from __future__ import annotations
 
+import asyncio
+import gc
+import subprocess
+import sys
+import threading
+import weakref
 from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
 
 import pyrewire.io_adapter as io_adapter_mod
-from pyrewire import BatchProgram, WirelogIOError
+from pyrewire import AsyncBatchProgram, BatchProgram, WirelogError, WirelogIOError
 from pyrewire.io_adapter import IOContext, register_adapter, unregister_adapter
 
 INT64_MIN = -(2**63)
@@ -163,3 +169,334 @@ def test_an_accepted_read_allocates_one_buffer(adapter, allocated):
     adapter(lambda _ctx: [[1], [2]])
     assert sorted(_load()) == [(1,), (2,)]
     assert len(allocated) == 1
+
+
+# --- reporting why a load failed -------------------------------------------
+
+
+def _failed_load(src: str = SRC, method: str = "evaluate") -> WirelogIOError:
+    with BatchProgram.from_string(src) as program:
+        with pytest.raises(WirelogIOError) as info:
+            getattr(program, method)()
+    return info.value
+
+
+@pytest.mark.parametrize("method", ["evaluate", "load_input_files", "load_all_facts"])
+def test_the_error_carries_what_read_raised(adapter, method):
+    cause = RuntimeError("database is down")
+
+    def read(_ctx: IOContext) -> Any:
+        raise cause
+
+    adapter(read)
+    error = _failed_load(method=method)
+    assert str(error) == (
+        f"I/O adapter {SCHEME!r} failed to read relation 'n': RuntimeError: database is down"
+    )
+    assert error.__cause__ is cause
+
+
+@pytest.mark.parametrize(
+    "rows, where, origin",
+    [
+        ([[1], [None]], "row 1, column 0: ", TypeError),
+        ([[1], [2**63]], "row 1, column 0: ", ValueError),
+        ([[1], 5], "row 1: ", TypeError),
+        ([[1], [2, 3]], "row 1: has 2 cols, expected 1", type(None)),
+    ],
+)
+def test_the_error_locates_a_bad_row(adapter, rows, where, origin):
+    adapter(lambda _ctx: rows)
+    error = _failed_load()
+    assert f"relation 'n': ValueError: {where}" in str(error)
+    assert isinstance(error.__cause__, ValueError)
+    assert isinstance(error.__cause__.__cause__, origin)
+
+
+def test_a_validate_failure_is_reported():
+    cause = ValueError("no such table")
+
+    @register_adapter(SCHEME)
+    class _Adapter:
+        def read(self, ctx: IOContext) -> Any:
+            return []
+
+        def validate(self, ctx: IOContext) -> None:
+            raise cause
+
+    try:
+        error = _failed_load()
+    finally:
+        unregister_adapter(SCHEME)
+    assert str(error) == (
+        f"I/O adapter {SCHEME!r} failed to validate relation 'n': ValueError: no such table"
+    )
+    assert error.__cause__ is cause
+
+
+def test_a_failure_on_the_second_read_is_reported(adapter):
+    """`load_input_files()` reads once to create the executor, then again."""
+    reads = []
+
+    def read(_ctx: IOContext) -> Any:
+        reads.append(1)
+        if len(reads) == 2:
+            raise RuntimeError("gone")
+        return [[1]]
+
+    adapter(read)
+    with BatchProgram.from_string(SRC) as program:
+        with pytest.raises(WirelogIOError, match="RuntimeError: gone"):
+            program.load_input_files()
+        with pytest.raises(WirelogError):  # the program does not recover
+            program.evaluate()
+
+
+MISSING_CSV = '.decl m(a: int64)\n.input m(filename="/nonexistent/pyrewire.csv")\n'
+
+
+def test_a_nested_failure_stays_with_the_nested_load(adapter):
+    def inner(_ctx: IOContext) -> Any:
+        raise RuntimeError("inner")
+
+    @register_adapter("pytest_read_inner")
+    class _Inner:
+        read = staticmethod(inner)
+
+    nested = []
+
+    def read(_ctx: IOContext) -> Any:
+        nested.append(str(_failed_load(SRC.replace(SCHEME, "pytest_read_inner"))))
+        return [[1]]
+
+    adapter(read)
+    try:
+        assert _load() == [(1,)]
+        with BatchProgram.from_string(SRC + MISSING_CSV) as program:
+            with pytest.raises(WirelogError) as info:
+                program.evaluate()
+    finally:
+        unregister_adapter("pytest_read_inner")
+    assert len(nested) == 2 and all("RuntimeError: inner" in text for text in nested)
+    assert info.value.__cause__ is None
+
+
+def test_a_failure_is_not_reported_for_a_later_load(adapter):
+    adapter(_raises)
+    _failed_load()
+    with BatchProgram.from_string(MISSING_CSV) as program:
+        with pytest.raises(WirelogError) as info:
+            program.evaluate()
+    assert info.value.__cause__ is None
+
+
+def test_concurrent_loads_report_their_own_failure(adapter):
+    barrier = threading.Barrier(2)
+
+    def read(_ctx: IOContext) -> Any:
+        barrier.wait(timeout=30)
+        raise RuntimeError(threading.current_thread().name)
+
+    adapter(read)
+    errors: dict[str, BaseException] = {}
+
+    def load() -> None:
+        try:
+            with BatchProgram.from_string(SRC) as program:
+                program.evaluate()
+        except BaseException as exc:
+            errors[threading.current_thread().name] = exc
+
+    threads = [threading.Thread(target=load, name=name) for name in ("one", "two")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+    assert {name: str(exc.__cause__) for name, exc in errors.items()} == {
+        "one": "one",
+        "two": "two",
+    }
+
+
+@pytest.mark.parametrize("exc", [KeyboardInterrupt(), SystemExit(3)])
+def test_requests_to_stop_pass_through(adapter, exc):
+    def read(_ctx: IOContext) -> Any:
+        raise exc
+
+    adapter(read)
+    with BatchProgram.from_string(SRC) as program:
+        with pytest.raises(type(exc)) as info:
+            program.evaluate()
+    assert info.value is exc
+
+
+class _CustomBase(BaseException):
+    pass
+
+
+@pytest.mark.parametrize("exc", [_CustomBase("x"), asyncio.CancelledError()])
+def test_other_base_exceptions_are_wrapped(adapter, exc):
+    def read(_ctx: IOContext) -> Any:
+        raise exc
+
+    adapter(read)
+    assert _failed_load().__cause__ is exc
+
+
+class _Unprintable(Exception):
+    def __str__(self) -> str:
+        raise RuntimeError("no text")
+
+
+class _BadCell:
+    def __int__(self) -> int:
+        raise _Unprintable
+
+
+def test_an_exception_without_text_is_reported_by_type(adapter):
+    def read(_ctx: IOContext) -> Any:
+        raise _Unprintable
+
+    adapter(read)
+    assert str(_failed_load()).endswith("relation 'n': _Unprintable")
+    unregister_adapter(SCHEME)
+    adapter(lambda _ctx: [[_BadCell()]])
+    assert str(_failed_load()).endswith("ValueError: row 0, column 0: _Unprintable")
+
+
+def test_the_async_proxy_reports_the_cause(adapter):
+    adapter(_raises)
+
+    async def run() -> None:
+        async with AsyncBatchProgram(SRC) as program:
+            with pytest.raises(WirelogIOError, match="database is down") as info:
+                await program.evaluate()
+            assert isinstance(info.value.__cause__, RuntimeError)
+
+    asyncio.run(run())
+
+
+def test_a_handled_failure_releases_the_frame_of_read(adapter):
+    class Resource:
+        pass
+
+    refs = []
+
+    def read(_ctx: IOContext) -> Any:
+        resource = Resource()
+        refs.append(weakref.ref(resource))
+        raise RuntimeError("down")
+
+    adapter(read)
+    enabled = gc.isenabled()
+    gc.disable()
+    try:
+        with BatchProgram.from_string(SRC) as program:
+            # Not `pytest.raises`, which keeps the traceback.
+            try:
+                program.evaluate()
+            except WirelogIOError:
+                pass
+        assert len(refs) == 1
+        assert refs[0]() is None
+    finally:
+        if enabled:
+            gc.enable()
+
+
+def test_a_context_kept_from_validate_is_refused():
+    """It once described the relation in `read()`. Empty answers would load
+    the wrong rows."""
+
+    @register_adapter("pytest_read_kept")
+    class _Keeps:
+        def validate(self, ctx: IOContext) -> None:
+            self.ctx = ctx
+
+        def read(self, ctx: IOContext) -> Any:
+            limit = self.ctx.param("limit")
+            return [[1], [2], [3]][: int(limit) if limit else None]
+
+    try:
+        error = _failed_load(SRC.replace(SCHEME, "pytest_read_kept"))
+    finally:
+        unregister_adapter("pytest_read_kept")
+    assert "RuntimeError: IOContext used after the callback that received it" in str(error)
+
+
+def test_no_accessor_answers_after_the_callback(adapter):
+    kept: list[IOContext] = []
+
+    def read(ctx: IOContext) -> Any:
+        kept.append(ctx)
+        return [[1]]
+
+    adapter(read)
+    assert _load() == [(1,)]
+    uses: list[Callable[[IOContext], object]] = [
+        lambda ctx: ctx.relation_name,
+        lambda ctx: ctx.num_cols,
+        lambda ctx: ctx.col_type(0),
+        lambda ctx: ctx.param("filename"),
+        lambda ctx: ctx.intern_string("a"),
+    ]
+    for use in uses:
+        with pytest.raises(RuntimeError, match="after the callback"):
+            use(kept[0])
+
+
+def test_validate_may_fail_while_its_exception_is_formatted():
+    class Stops(Exception):
+        def __str__(self) -> str:
+            raise SystemExit
+
+    @register_adapter(SCHEME)
+    class _Adapter:
+        def read(self, ctx: IOContext) -> Any:
+            return []
+
+        def validate(self, ctx: IOContext) -> None:
+            raise Stops
+
+    try:
+        assert str(_failed_load()).endswith("relation 'n': Stops")
+    finally:
+        unregister_adapter(SCHEME)
+
+
+LATE_CONTEXT = f"""
+import traceback
+from pyrewire import BatchProgram, WirelogIOError
+from pyrewire.io_adapter import register_adapter
+
+class Late(Exception):
+    def __init__(self, ctx):
+        self.ctx = ctx
+    def __str__(self):
+        return f"<{{self.ctx.relation_name}}|{{self.ctx.num_cols}}|{{self.ctx.param('filename')}}>"
+
+@register_adapter({SCHEME!r})
+class A:
+    def read(self, ctx):
+        raise Late(ctx)
+
+with BatchProgram.from_string({SRC!r}) as program:
+    try:
+        program.evaluate()
+    except WirelogIOError as exc:
+        assert "Late: <n|1|x>" in str(exc), str(exc)
+        traceback.format_exception(exc)
+        print("survived")
+"""
+
+
+def test_an_exception_may_outlive_the_context_it_keeps():
+    """wirelog frees the context after the call; reading it later crashed.
+
+    In a subprocess, because a failure is a segmentation fault.
+    """
+    done = subprocess.run(
+        [sys.executable, "-c", LATE_CONTEXT], capture_output=True, text=True, timeout=120
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "survived"

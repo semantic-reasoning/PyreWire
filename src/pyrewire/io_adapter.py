@@ -18,10 +18,11 @@ the success code, and wirelog would go on without the rows.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import threading
 from array import array
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import Any, Protocol, runtime_checkable
 
 from ._core._libc import libc_free, libc_malloc
@@ -42,31 +43,46 @@ _MAX_ROWS = 2**32 - 1
 
 class IOContext:
     """Thin Python wrapper over a `wirelog_io_ctx_t *` for use inside
-    adapter callbacks."""
+    adapter callbacks.
 
-    __slots__ = ("_ctx",)
+    Valid only during the callback that received it. Afterwards wirelog may
+    free the context, and every use raises `RuntimeError`.
+    """
+
+    __slots__ = ("_ctx", "_released")
 
     def __init__(self, ctx: IOCtxHandle) -> None:
         self._ctx = ctx
+        self._released = False
+
+    def _release(self) -> None:
+        # An exception may keep this object, and its text may be formatted
+        # long after wirelog has freed the context.
+        self._released = True
+
+    def _live(self) -> IOCtxHandle:
+        if self._released:
+            raise RuntimeError("IOContext used after the callback that received it")
+        return self._ctx
 
     @property
     def relation_name(self) -> str:
-        s = LIB.wirelog_io_ctx_relation_name(self._ctx)
+        s = LIB.wirelog_io_ctx_relation_name(self._live())
         return s.decode("utf-8", errors="replace") if s else ""
 
     @property
     def num_cols(self) -> int:
-        return int(LIB.wirelog_io_ctx_num_cols(self._ctx))
+        return int(LIB.wirelog_io_ctx_num_cols(self._live()))
 
     def col_type(self, col: int) -> ColumnType:
-        return ColumnType(int(LIB.wirelog_io_ctx_col_type(self._ctx, ctypes.c_uint32(col))))
+        return ColumnType(int(LIB.wirelog_io_ctx_col_type(self._live(), ctypes.c_uint32(col))))
 
     def param(self, key: str) -> str | None:
-        s = LIB.wirelog_io_ctx_param(self._ctx, key.encode("utf-8"))
+        s = LIB.wirelog_io_ctx_param(self._live(), key.encode("utf-8"))
         return s.decode("utf-8", errors="replace") if s else None
 
     def intern_string(self, value: str) -> int:
-        return int(LIB.wirelog_io_ctx_intern_string(self._ctx, value.encode("utf-8")))
+        return int(LIB.wirelog_io_ctx_intern_string(self._live(), value.encode("utf-8")))
 
 
 @runtime_checkable
@@ -131,6 +147,88 @@ def _validate_field_cfunctype() -> Any:
     return IOAdapterStruct._fields_[4][1]
 
 
+class AdapterFailure:
+    """What went wrong in an adapter callback during one C call."""
+
+    __slots__ = ("_error", "_message")
+
+    def __init__(self) -> None:
+        self._error: BaseException | None = None
+        self._message = ""
+
+    def record(self, message: str, error: BaseException) -> None:
+        """Keep `error`, and `message` as the text to raise it with."""
+        self._message = message
+        self._error = error
+
+    def raise_if_set(self) -> None:
+        """Raise the recorded failure, if any.
+
+        Raises:
+            WirelogIOError: a callback raised; `__cause__` is its exception.
+            KeyboardInterrupt: a callback raised it.
+            SystemExit: a callback raised it.
+        """
+        # Taken out and deleted, so no frame in the traceback refers back to
+        # the exception.
+        error, self._error = self._error, None
+        if error is None:
+            return
+        try:
+            if isinstance(error, (KeyboardInterrupt, SystemExit)):
+                raise error
+            raise WirelogIOError(self._message) from error
+        finally:
+            del error
+
+
+# Callbacks run on the thread that made the C call, so each thread has its own
+# current failure. Adapters are registered for the whole process.
+_ACTIVE = threading.local()
+
+
+@contextlib.contextmanager
+def capture_adapter_failure() -> Iterator[AdapterFailure]:
+    """Collect an adapter failure from the C call made in the `with` body.
+
+    Nests, because a callback may load another program.
+    """
+    outer: AdapterFailure | None = getattr(_ACTIVE, "failure", None)
+    failure = AdapterFailure()
+    _ACTIVE.failure = failure
+    try:
+        yield failure
+    finally:
+        _ACTIVE.failure = outer
+
+
+def _reason(exc: BaseException) -> str:
+    """Return the text of `exc`, or its type name when it has none."""
+    try:
+        return str(exc) or type(exc).__name__
+    except BaseException:  # a user-defined __str__
+        return type(exc).__name__
+
+
+def _record_failure(scheme: str, action: str, context: IOContext, exc: BaseException) -> None:
+    """Store `exc` for the caller of the C function. Never raises.
+
+    The text is built here, while `context` is still valid.
+    """
+    try:
+        failure: AdapterFailure | None = getattr(_ACTIVE, "failure", None)
+        if failure is None:
+            return
+        name, reason = type(exc).__name__, _reason(exc)
+        detail = name if reason == name else f"{name}: {reason}"
+        relation = context.relation_name
+        failure.record(
+            f"I/O adapter {scheme!r} failed to {action} relation {relation!r}: {detail}", exc
+        )
+    except BaseException:  # must not leave the callback
+        pass
+
+
 def _pack_rows(rows: Iterable[Any], ncols: int) -> tuple[array[int], int]:
     """Convert adapter rows into one row-major `int64` array.
 
@@ -149,14 +247,14 @@ def _pack_rows(rows: Iterable[Any], ncols: int) -> tuple[array[int], int]:
         try:
             values = tuple(row)
         except Exception as exc:
-            raise ValueError(f"row {nrows}: {exc}") from exc
+            raise ValueError(f"row {nrows}: {_reason(exc)}") from exc
         if len(values) != ncols:
             raise ValueError(f"row {nrows}: has {len(values)} cols, expected {ncols}")
         for column, value in enumerate(values):
             try:
                 cells.append(check_int64(int(value)))
             except Exception as exc:
-                raise ValueError(f"row {nrows}, column {column}: {exc}") from exc
+                raise ValueError(f"row {nrows}, column {column}: {_reason(exc)}") from exc
         nrows += 1
         if nrows > _MAX_ROWS:
             raise ValueError(f"more than {_MAX_ROWS} rows")
@@ -184,7 +282,7 @@ def _hand_over(cells: array[int], nrows: int, out_data: Any, out_nrows: Any) -> 
         raise
 
 
-def _build_read_cfunc(py_instance: Any) -> Any:
+def _build_read_cfunc(py_instance: Any, scheme: str = "") -> Any:
     read_t = _read_field_cfunctype()
 
     @read_t  # type: ignore[untyped-decorator]
@@ -194,8 +292,9 @@ def _build_read_cfunc(py_instance: Any) -> Any:
         out_nrows: Any,
         _user_data: Any,
     ) -> int:
+        context = IOContext(ctx)
         try:
-            rows = py_instance.read(IOContext(ctx))
+            rows = py_instance.read(context)
             # Not `if not rows`: a NumPy array refuses to be a truth value.
             cells, nrows = _pack_rows(
                 () if rows is None else rows, int(LIB.wirelog_io_ctx_num_cols(ctx))
@@ -206,13 +305,16 @@ def _build_read_cfunc(py_instance: Any) -> Any:
                 out_nrows[0] = 0
                 out_data[0] = ctypes.cast(0, ctypes.POINTER(ctypes.c_int64))
             return 0
-        except BaseException:
+        except BaseException as exc:
+            _record_failure(scheme, "read", context, exc)
             return -1
+        finally:
+            context._release()
 
     return _read
 
 
-def _build_validate_cfunc(py_instance: Any) -> Any:
+def _build_validate_cfunc(py_instance: Any, scheme: str = "") -> Any:
     validate_t = _validate_field_cfunctype()
     user_validate = getattr(py_instance, "validate", None)
 
@@ -226,19 +328,23 @@ def _build_validate_cfunc(py_instance: Any) -> Any:
 
     @validate_t  # type: ignore[untyped-decorator]
     def _validate(ctx: Any, errbuf: Any, errbuf_len: Any, _user_data: Any) -> int:
+        context = IOContext(ctx)
         try:
-            user_validate(IOContext(ctx))
+            user_validate(context)
             return 0
         except BaseException as exc:
+            _record_failure(scheme, "validate", context, exc)
             try:
                 msg = str(exc).encode("utf-8")
                 n = min(len(msg), max(0, int(errbuf_len) - 1))
                 if n and errbuf:
                     ctypes.memmove(errbuf, msg[:n], n)
                     ctypes.cast(errbuf, ctypes.POINTER(ctypes.c_char))[n] = b"\x00"
-            except Exception:
+            except BaseException:  # must not leave the callback
                 pass
             return -1
+        finally:
+            context._release()
 
     return _validate
 
@@ -254,7 +360,9 @@ def register_adapter(scheme: str, description: str = "") -> Callable[[type], typ
     `read` returns an iterable of rows with `ctx.num_cols` integer cells
     each, or `None` for no rows. If it raises, or returns a row or a cell
     that cannot be loaded, the load fails with `WirelogIOError` and no row
-    of the relation is loaded.
+    of the relation is loaded. The error names the adapter and the relation,
+    and its `__cause__` is the exception. `KeyboardInterrupt` and
+    `SystemExit` are raised as they are.
     """
     if not scheme:
         raise ValueError("scheme must be non-empty")
@@ -263,8 +371,8 @@ def register_adapter(scheme: str, description: str = "") -> Callable[[type], typ
         instance = cls()
         scheme_b = scheme.encode("utf-8")
         desc_b = description.encode("utf-8")
-        read_fn = _build_read_cfunc(instance)
-        val_fn = _build_validate_cfunc(instance)
+        read_fn = _build_read_cfunc(instance, scheme)
+        val_fn = _build_validate_cfunc(instance, scheme)
         adapter = IOAdapterStruct(
             abi_version=WIRELOG_IO_ABI_VERSION,
             scheme=scheme_b,
