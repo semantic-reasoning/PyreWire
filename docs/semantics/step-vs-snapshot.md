@@ -28,13 +28,12 @@ already delivered, producing apparent duplicates that the engine
 ## What PyreWire enforces
 
 Crossing modes raises
-[`WirelogModeError`][pyrewire._core.errors.WirelogModeError]:
+[`WirelogModeError`][pyrewire.WirelogModeError]:
 
 ```python
 # expected: WirelogModeError on the second call
 
-from pyrewire import Program, Session
-from pyrewire._core.errors import WirelogModeError
+from pyrewire import Program, Session, WirelogModeError
 
 prog = Program.from_string(".decl edge(x: int32, y: int32)\n")
 

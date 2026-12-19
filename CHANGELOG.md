@@ -80,6 +80,41 @@ wirelog floor and a validated wirelog ref (see
   `typed_code` argument is keyword-only, so the error could not be sent
   back from a worker process. Every PyreWire exception now keeps its
   type, arguments and attributes when pickled. (#209)
+- Insert and remove calls on `EasySession` and `Session` raise
+  `ValueError` for an integer that does not fit in a signed 64-bit lane,
+  and store or remove nothing. Before, they kept the low 64 bits without
+  an error, so `2**64 + 7` was stored as `7`, and removing it removed the
+  row `7`. `insert_batch` and `remove_batch` also refuse NaN, infinite
+  and out-of-range values in float and complex arrays, which were stored
+  as another number, in most cases `-2**63`. To store an unsigned 64-bit value such
+  as a hash in an `int64` column, convert it first:
+  `h - 2**64 if h >= 2**63 else h`, or `arr.astype(np.int64)` for a
+  `uint64` array.
+  Some exception types change. `insert_typed` and `remove_typed` raise
+  `ValueError` instead of `TypedRowError` for such an integer in an
+  `int32` column, so `except ExecError` no longer catches it. They also
+  raise `ValueError` instead of `OverflowError` for a number such as
+  `Fraction(10**400)` in an integer column. Object and string arrays and
+  infinities in a list raise `ValueError` instead of `OverflowError`.
+  (#223)
+- An I/O adapter whose `read()` returns a row or cell that cannot be
+  loaded makes the load fail with `WirelogIOError`. Before, the load
+  succeeded with an empty relation, so the valid rows were lost too, and
+  an integer that does not fit in 64 bits was cut to its low 64 bits. A
+  refused read also no longer leaks its buffer. `read()` may now return a
+  NumPy array or a generator; both loaded as an empty relation in most
+  cases. (#225)
+- When an I/O adapter's `read()` or `validate()` fails, `WirelogIOError`
+  names the adapter, the relation and the reason, and its `__cause__` is
+  the adapter's exception. Before, the message was only `I/O error`, and
+  a failure on the second read of `load_input_files()` raised the base
+  `WirelogError`. `KeyboardInterrupt` and `SystemExit` raised in an
+  adapter now pass through unchanged instead of becoming
+  `WirelogIOError`. (#225)
+- An `IOContext` raises `RuntimeError` when it is used after the callback
+  that received it, because wirelog may have freed the context. An
+  adapter that stored the `ctx` of `validate()` for use in `read()` must
+  use the `ctx` that `read()` receives. (#225)
 
 ## [1.1.4] - 2026-11-25
 
