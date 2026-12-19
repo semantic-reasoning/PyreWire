@@ -73,9 +73,12 @@ PyreWire finds some problems before it calls wirelog, and those do not raise
 `str` value raises `TypeError`, and an undeclared relation raises plain
 `ExecError`. The `Raises` section of `Session.insert_typed` has the full list.
 
-Do not rely on `TypedRowError` to catch integer overflow. PyreWire keeps only the
-low 64 bits of an integer before wirelog sees it, so `2**63` in an `int64` column
-is stored as `-2**63` without an error.
+An integer that does not fit in 64 bits is such a case: it raises `ValueError`,
+not `TypedRowError`, even in an `int32` column. Every insert and remove call on
+`EasySession` and `Session` checks this, and a refused call stores or removes
+nothing. The narrower `int32` range is checked only by the typed calls. An
+untyped call such as `EasySession.insert` stores `2**40` in an `int32` column
+unchanged.
 
 ### Source-query statuses (not produced by `check()`)
 
