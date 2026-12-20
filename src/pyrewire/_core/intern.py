@@ -38,6 +38,10 @@ class InternTable:
         """Return the id for `value`, calling wirelog at most once per
         distinct string. Raises `WirelogInternError` if the underlying
         intern call signals failure (return < 0)."""
+        # No lock for a known string: an interrupt could leave it held.
+        cached = self._forward.get(value)
+        if cached is not None:
+            return cached
         with self._lock:
             cached = self._forward.get(value)
             if cached is not None:
@@ -45,29 +49,29 @@ class InternTable:
             rc = int(self._intern_fn(value.encode("utf-8")))
             if rc < 0:
                 raise WirelogInternError(f"wirelog intern failed for {value!r} (rc={rc})")
+            self._reverse[rc] = value  # first, so a cached id can be decoded
             self._forward[value] = rc
-            self._reverse[rc] = value
             return rc
 
     def lookup(self, sym_id: int) -> str:
         """Reverse intern. Raises `WirelogInternError` if `sym_id` has
         not yet been seen via `intern()` or `remember()`."""
-        with self._lock:
-            try:
-                return self._reverse[int(sym_id)]
-            except KeyError as exc:
-                raise WirelogInternError(
-                    f"intern id {sym_id} has not been seen via forward intern; "
-                    "PyreWire cannot reverse-map it. Call intern() with the "
-                    "matching string or remember() with the (id, str) pair."
-                ) from exc
+        # No lock, as in `intern()`. One dict lookup is atomic.
+        try:
+            return self._reverse[int(sym_id)]
+        except KeyError as exc:
+            raise WirelogInternError(
+                f"intern id {sym_id} has not been seen via forward intern; "
+                "PyreWire cannot reverse-map it. Call intern() with the "
+                "matching string or remember() with the (id, str) pair."
+            ) from exc
 
     def remember(self, sym_id: int, value: str) -> None:
         """Insert an externally-observed (id, value) pair into the cache."""
         with self._lock:
             sid = int(sym_id)
-            self._forward[value] = sid
             self._reverse[sid] = value
+            self._forward[value] = sid
 
     def size(self) -> int:
         """Number of distinct (id, value) pairs cached."""

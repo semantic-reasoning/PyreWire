@@ -19,49 +19,46 @@ from __future__ import annotations
 
 import ctypes
 import sys
-import threading
 from ctypes.util import find_library
 from typing import Any
 
-_LOCK = threading.Lock()
 _HANDLE: ctypes.CDLL | None = None
 
 
 def _resolve() -> ctypes.CDLL:
+    # No lock: a signal handler that raises could leave it held. Threads that
+    # race here each load the library and publish an equal handle.
     global _HANDLE
     if _HANDLE is not None:
         return _HANDLE
-    with _LOCK:
-        if _HANDLE is not None:
-            return _HANDLE
-        candidate: ctypes.CDLL | None = None
-        if sys.platform == "win32":
-            for name in ("ucrtbase.dll", "msvcrt.dll"):
-                try:
-                    candidate = ctypes.CDLL(name, use_errno=True)
-                    break
-                except OSError:
-                    continue
-        else:
-            libc_name = find_library("c")
+    candidate: ctypes.CDLL | None = None
+    if sys.platform == "win32":
+        for name in ("ucrtbase.dll", "msvcrt.dll"):
             try:
-                if libc_name is None:
-                    # Last-resort: probe the interpreter's own libc linkage.
-                    candidate = ctypes.CDLL(None, use_errno=True)
-                else:
-                    candidate = ctypes.CDLL(libc_name, use_errno=True)
+                candidate = ctypes.CDLL(name, use_errno=True)
+                break
             except OSError:
-                candidate = None
-        if candidate is None:
-            raise RuntimeError(
-                "pyrewire._core._libc: could not load a libc / CRT on this "
-                "platform; required for cross-FFI malloc/free."
-            )
-        candidate.malloc.argtypes = [ctypes.c_size_t]
-        candidate.malloc.restype = ctypes.c_void_p
-        candidate.free.argtypes = [ctypes.c_void_p]
-        candidate.free.restype = None
-        _HANDLE = candidate
+                continue
+    else:
+        libc_name = find_library("c")
+        try:
+            if libc_name is None:
+                # Last-resort: probe the interpreter's own libc linkage.
+                candidate = ctypes.CDLL(None, use_errno=True)
+            else:
+                candidate = ctypes.CDLL(libc_name, use_errno=True)
+        except OSError:
+            candidate = None
+    if candidate is None:
+        raise RuntimeError(
+            "pyrewire._core._libc: could not load a libc / CRT on this "
+            "platform; required for cross-FFI malloc/free."
+        )
+    candidate.malloc.argtypes = [ctypes.c_size_t]
+    candidate.malloc.restype = ctypes.c_void_p
+    candidate.free.argtypes = [ctypes.c_void_p]
+    candidate.free.restype = None
+    _HANDLE = candidate
     return _HANDLE
 
 

@@ -32,7 +32,7 @@ slot's `user_fn` directly. On an exception it stores the error, returns
 from __future__ import annotations
 
 import ctypes
-import threading
+import itertools
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -58,16 +58,8 @@ class _TrampolineState:
 
 
 _REGISTRY: dict[int, _TrampolineState] = {}
-_REGISTRY_LOCK = threading.Lock()
-_NEXT_TOKEN = 1
-
-
-def _next_token() -> int:
-    global _NEXT_TOKEN
-    with _REGISTRY_LOCK:
-        token = _NEXT_TOKEN
-        _NEXT_TOKEN += 1
-    return token
+# No lock: a signal handler that raises could leave it held.
+_TOKENS = itertools.count(1)
 
 
 # --- module-level trampolines ----------------------------------------------
@@ -196,7 +188,7 @@ class CallbackHandle:
         if kind not in ("delta", "tuple", "typed_delta", "source_row"):
             raise ValueError(f"unknown callback kind: {kind!r}")
         self.kind: str = kind
-        self.token: int = _next_token()
+        self.token: int = next(_TOKENS)
         self._state: _TrampolineState = _TrampolineState(user_fn=user_fn)
         _REGISTRY[self.token] = self._state
 
