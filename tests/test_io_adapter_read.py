@@ -445,7 +445,7 @@ def test_no_accessor_answers_after_the_callback(adapter):
             use(kept[0])
 
 
-def test_validate_may_fail_while_its_exception_is_formatted():
+def test_a_stop_raised_while_an_exception_is_formatted_is_raised():
     class Stops(Exception):
         def __str__(self) -> str:
             raise SystemExit
@@ -459,7 +459,9 @@ def test_validate_may_fail_while_its_exception_is_formatted():
             raise Stops
 
     try:
-        assert str(_failed_load()).endswith("relation 'n': Stops")
+        with BatchProgram.from_string(SRC) as program:
+            with pytest.raises(SystemExit):
+                program.evaluate()
     finally:
         unregister_adapter(SCHEME)
 

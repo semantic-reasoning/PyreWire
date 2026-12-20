@@ -654,6 +654,45 @@ def test_a_handler_exception_is_not_taken_for_an_unknown_symbol(monkeypatch):
             session.step()
 
 
+class _InterruptedText(Exception):
+    def __str__(self) -> str:
+        raise KeyboardInterrupt
+
+
+@pytest.mark.parametrize("method", ["read", "validate"])
+def test_an_interrupt_while_a_failure_is_reported_raises(method):
+    def fail(_self: Any, _ctx: Any) -> Any:
+        raise _InterruptedText
+
+    methods = {"read": lambda _self, _ctx: [[1]], method: fail}
+    io_adapter.register_adapter("interrupted")(type("A", (), methods))
+    try:
+        with BatchProgram.from_string(ADAPTER_SRC) as program:
+            with pytest.raises(KeyboardInterrupt):
+                program.evaluate()
+    finally:
+        io_adapter.unregister_adapter("interrupted")
+
+
+def test_a_stop_is_kept_when_reporting_it_fails(monkeypatch):
+    """An ordinary exception from a signal handler arrives after Ctrl-C."""
+
+    def fail(_exc: BaseException) -> str:
+        raise Handled
+
+    def read(_self: Any, _ctx: Any) -> Any:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(io_adapter, "_reason", fail)
+    io_adapter.register_adapter("interrupted")(type("A", (), {"read": read}))
+    try:
+        with BatchProgram.from_string(ADAPTER_SRC) as program:
+            with pytest.raises(KeyboardInterrupt):
+                program.evaluate()
+    finally:
+        io_adapter.unregister_adapter("interrupted")
+
+
 # --- locks an interrupt could leave held ----------------------------------
 
 

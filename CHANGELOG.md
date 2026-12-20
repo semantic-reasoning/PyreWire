@@ -133,6 +133,10 @@ wirelog floor and a validated wirelog ref (see
   every later `step()` return no events. An exception that a signal handler
   raises while `EasySession` decodes a symbol is raised instead of leaving
   the raw id in the row. (#230)
+- Ctrl-C is no longer lost when it arrives while PyreWire prepares the
+  error for a failed I/O adapter. (#230)
+- A `SystemExit` raised by the `__str__` method of an adapter's exception
+  is raised as it is, like any other `sys.exit()` in an adapter. (#230)
 
 ## [1.1.4] - 2026-11-25
 

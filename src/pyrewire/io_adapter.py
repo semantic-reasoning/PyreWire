@@ -217,17 +217,18 @@ def _reason(exc: BaseException) -> str:
     """Return the text of `exc`, or its type name when it has none."""
     try:
         return str(exc) or type(exc).__name__
-    except BaseException:  # a user-defined __str__
+    except Exception:  # a user-defined __str__
         return type(exc).__name__
 
 
 def _record_failure(scheme: str, action: str, context: IOContext, exc: BaseException) -> None:
-    """Store `exc` for the caller of the C function. Never raises.
+    """Store `exc` for the caller of the C function.
 
     The text is built here, while `context` is still valid.
     """
+    failure: AdapterFailure | None = None
     try:
-        failure: AdapterFailure | None = getattr(_ACTIVE, "failure", None)
+        failure = getattr(_ACTIVE, "failure", None)
         if failure is None:
             return
         name, reason = type(exc).__name__, _reason(exc)
@@ -236,8 +237,11 @@ def _record_failure(scheme: str, action: str, context: IOContext, exc: BaseExcep
         failure.record(
             f"I/O adapter {scheme!r} failed to {action} relation {relation!r}: {detail}", exc
         )
-    except BaseException:  # must not leave the callback
-        pass
+    except BaseException as newer:  # a signal, or a stop from a user `__str__`
+        if failure is None:
+            raise  # reported by ctypes, and raised by `call_c`
+        error = more_urgent(exc, newer)
+        failure.record(f"I/O adapter {scheme!r} failed to {action}: {type(error).__name__}", error)
 
 
 def _pack_rows(rows: Iterable[Any], ncols: int) -> tuple[array[int], int]:
@@ -358,8 +362,10 @@ def _build_validate_cfunc(py_instance: Any, scheme: str = "") -> Any:
                 if n and errbuf:
                     ctypes.memmove(errbuf, msg[:n], n)
                     ctypes.cast(errbuf, ctypes.POINTER(ctypes.c_char))[n] = b"\x00"
-            except BaseException:  # must not leave the callback
-                pass
+            except Exception:
+                pass  # already recorded with its reason
+            except BaseException as newer:  # a signal, or a stop from a user `__str__`
+                _record_failure(scheme, "validate", context, newer)
             return -1
         finally:
             context._release()
