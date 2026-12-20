@@ -34,7 +34,8 @@ from ._core.stdcapture import capture_c_stdout
 from ._ffi import LIB
 from ._ffi import _executor as _executor_ffi  # noqa: F401  -- registers argtypes
 from ._ffi._enums import ColumnType
-from ._ffi._types import ExecutorHandle, ResultHandle
+from ._ffi._owned import OwnedExecutor, OwnedResult
+from ._ffi._types import ResultHandle
 from .io_adapter import capture_adapter_failure
 from .program import Program, Schema
 
@@ -52,7 +53,7 @@ class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
 
     def __init__(self, program: Program) -> None:
         self._program = program
-        self._executor: ExecutorHandle = ExecutorHandle()
+        self._executor = OwnedExecutor()
         self._closed = False
 
     @classmethod
@@ -94,7 +95,7 @@ class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
         if not h:
             failure.raise_if_set()
             _raise_exec(rc.value)
-        self._executor = ExecutorHandle(h)
+        self._executor = OwnedExecutor(h)
 
     def load_facts_from_csv(self, relation: str, csv_path: str | Path) -> None:
         """Load EDB rows for `relation` from a CSV file (batch-only)."""
@@ -136,7 +137,7 @@ class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
         self._ensure_executor()
         rc = LIB.wirelog_load_all_facts(
             self._program._handle,
-            ctypes.cast(self._executor, ctypes.c_void_p),
+            self._executor,
         )
         if rc != 0:
             check(rc)
@@ -159,7 +160,7 @@ class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
             rc = call_c(
                 LIB.wirelog_load_input_files,
                 self._program._handle,
-                ctypes.cast(self._executor, ctypes.c_void_p),
+                self._executor,
                 stored=failure.take_error,
             )
         if rc != 0:
@@ -186,16 +187,14 @@ class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
     def _check_open(self) -> None:
         if self._closed:
             raise ExecError("BatchProgram is closed")
+        if self._program._closed:  # the executor points into the program
+            raise ExecError("Program is closed")
 
     def close(self) -> None:
-        if self._closed:
-            return
-        if self._executor.value:
-            LIB.wirelog_executor_free(self._executor)
-            self._executor = ExecutorHandle()
+        self._closed = True  # first, so an interrupted close() refuses further calls
+        self._executor.free()
         if self._program is not None:
             self._program.close()
-        self._closed = True
 
     def __exit__(
         self,
@@ -219,9 +218,14 @@ class Result(contextlib.AbstractContextManager["Result"]):
     def __init__(self, handle: ResultHandle, *, program: Program) -> None:
         if not handle.value:
             raise ExecError("null result handle")
-        self._handle: ResultHandle = handle
-        self._program = program
         self._closed = False
+        self._owned = OwnedResult.adopt(handle)
+        self._program = program
+
+    @property
+    def _handle(self) -> ResultHandle:
+        self._check_open()
+        return self._owned
 
     def cardinality(self, relation: str) -> int:
         self._check_open()
@@ -248,7 +252,7 @@ class Result(contextlib.AbstractContextManager["Result"]):
         raw symbol text wirelog wrote to the CSV (no intern reverse).
         """
         self._check_open()
-        schema = self._program.schema(name)
+        schema = None if self._program._closed else self._program.schema(name)
         fd, tmp_path = tempfile.mkstemp(suffix=".csv", prefix="pyrewire_res_")
         os.close(fd)
         try:
@@ -293,12 +297,8 @@ class Result(contextlib.AbstractContextManager["Result"]):
             raise ExecError("Result is closed")
 
     def close(self) -> None:
-        if self._closed:
-            return
-        if self._handle.value:
-            LIB.wirelog_result_free(self._handle)
-        self._handle = ResultHandle()
-        self._closed = True
+        self._closed = True  # first, so an interrupted close() refuses further calls
+        self._owned.free()
 
     def __exit__(
         self,

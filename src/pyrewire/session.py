@@ -55,6 +55,7 @@ from ._ffi._enums import (
     SourceQueryStatus,
     TypedErrorCode,
 )
+from ._ffi._owned import OwnedEasySession, OwnedSession
 from ._ffi._source import has_source_inspection_api, has_source_visit_api
 from ._ffi._types import (
     EASY_OPEN_OPTS_SIZE,
@@ -591,7 +592,7 @@ class EasySession(AbstractContextManager["EasySession"]):
         eager_build: bool = False,
         lock: bool = True,
     ) -> None:
-        self._handle: EasySessionHandle = EasySessionHandle()
+        self._owned = OwnedEasySession()
         opts = EasyOpenOptsStruct(
             size=EASY_OPEN_OPTS_SIZE,
             num_workers=int(num_workers),
@@ -601,14 +602,15 @@ class EasySession(AbstractContextManager["EasySession"]):
         rc = LIB.wirelog_easy_open_opts(
             dl_src.encode("utf-8"),
             ctypes.byref(opts),
-            ctypes.byref(self._handle),
+            ctypes.byref(self._owned),
         )
         check(rc)
-        if not self._handle.value:
+        if not self._owned.value:
             raise ExecError("wirelog_easy_open_opts returned a NULL handle")
 
         self._lock: threading.RLock | None = threading.RLock() if lock else None
         self._closed: bool = False
+        self._freed: bool = False
         self._mode: _Mode = _Mode.UNSET
         # Thread running a source visit on this session, and its relation (#205).
         self._source_visit_owner: int | None = None
@@ -639,6 +641,12 @@ class EasySession(AbstractContextManager["EasySession"]):
         # easy-facade call.  The C incremental path may retain pointers
         # from insert/remove and consume them during step/snapshot.
         self._pending_easy_inputs: list[tuple[bytes, Any]] = []
+
+    @property
+    def _handle(self) -> EasySessionHandle:
+        if self._closed:
+            raise ExecError("session is closed")
+        return self._owned
 
     # --- intern -------------------------------------------------------------
 
@@ -1254,10 +1262,11 @@ class EasySession(AbstractContextManager["EasySession"]):
 
     def close(self) -> None:
         """Idempotently free the underlying wirelog handle."""
-        if self._closed:
+        if self._freed:
             return
         _refuse_during_source_visit(self, "close")
         with self._lock if self._lock is not None else _NullCM():
+            self._closed = True  # first, so an interrupted close() refuses further calls
             for c in self._compounds:
                 c.invalidate()
             self._compounds.clear()
@@ -1270,15 +1279,14 @@ class EasySession(AbstractContextManager["EasySession"]):
                 # Best-effort clear before tearing down the slot;
                 # wirelog may have already invalidated the pointer.
                 try:
-                    LIB.wirelog_easy_set_delta_cb(self._handle, OnDeltaFn(), None)
+                    LIB.wirelog_easy_set_delta_cb(self._owned, OnDeltaFn(), None)
                 except Exception:
                     pass
                 self._delta_cb.close()
                 self._delta_cb = None
-            if self._handle.value:
-                LIB.wirelog_easy_close(self._handle)
-            self._handle = EasySessionHandle()
-            self._closed = True
+            self._owned.free()
+            # Only now may another thread skip the lock: the C call is over.
+            self._freed = True
 
     def __exit__(self, *exc: object) -> None:
         self.close()
@@ -1342,19 +1350,20 @@ class Session(AbstractContextManager["Session"]):
         lock: bool = True,
     ) -> None:
         self._program = program  # strong reference — program is borrowed
-        self._handle: SessionHandle = SessionHandle()
+        self._owned = OwnedSession()
         rc = LIB.wirelog_session_create(
             program._handle,
             ctypes.c_int(int(backend)),
             ctypes.c_uint32(int(num_workers)),
-            ctypes.byref(self._handle),
+            ctypes.byref(self._owned),
         )
         check(rc)
-        if not self._handle.value:
+        if not self._owned.value:
             raise ExecError("wirelog_session_create returned a NULL handle")
 
         self._lock: threading.RLock | None = threading.RLock() if lock else None
         self._closed: bool = False
+        self._freed: bool = False
         self._mode: _Mode = _Mode.UNSET
         # Thread running a source visit on this session, and its relation (#205).
         self._source_visit_owner: int | None = None
@@ -1362,6 +1371,12 @@ class Session(AbstractContextManager["Session"]):
         self._delta_cb: CallbackHandle | None = None
         self._intern = InternTable(self._reject_intern)
         self._compounds: list[Compound] = []
+
+    @property
+    def _handle(self) -> SessionHandle:
+        if self._closed:
+            raise ExecError("session is closed")
+        return self._owned
 
     # --- intern ------------------------------------------------------------
 
@@ -1864,11 +1879,9 @@ class Session(AbstractContextManager["Session"]):
         try:
             with self._serialize():
                 if cb.kind == "typed_delta":
-                    rc = LIB.wirelog_session_set_typed_delta_cb(
-                        self._handle, OnTypedTupleFn(), None
-                    )
+                    rc = LIB.wirelog_session_set_typed_delta_cb(self._owned, OnTypedTupleFn(), None)
                 else:
-                    rc = LIB.wirelog_session_set_delta_cb(self._handle, OnDeltaFn(), None)
+                    rc = LIB.wirelog_session_set_delta_cb(self._owned, OnDeltaFn(), None)
             check(rc)
         finally:
             cb.close()
@@ -2252,10 +2265,11 @@ class Session(AbstractContextManager["Session"]):
     def close(self) -> None:
         """Destroy the session. The borrowed `Program` is NOT freed —
         the caller still owns it."""
-        if self._closed:
+        if self._freed:
             return
         _refuse_during_source_visit(self, "close")
         with self._lock if self._lock is not None else _NullCM():
+            self._closed = True  # first, so an interrupted close() refuses further calls
             for c in self._compounds:
                 c.invalidate()
             self._compounds.clear()
@@ -2270,10 +2284,9 @@ class Session(AbstractContextManager["Session"]):
                     if self._delta_cb is not None:
                         self._delta_cb.close()
                         self._delta_cb = None
-            if self._handle.value:
-                LIB.wirelog_session_destroy(self._handle)
-                self._handle = SessionHandle()
-            self._closed = True
+            self._owned.free()
+            # Only now may another thread skip the lock: the C call is over.
+            self._freed = True
 
     def __exit__(self, *exc: object) -> None:
         self.close()

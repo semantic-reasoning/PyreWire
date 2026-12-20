@@ -68,8 +68,20 @@ wirelog floor and a validated wirelog ref (see
   a system `libwirelog` of `0.73.0` or newer. Wheels are unaffected
   because they bundle the validated build.
 - Update wheel and release workflows to `pypa/cibuildwheel@v4.4.0`.
+- The methods of a closed `Program` raise `ExecError`. Before, most returned
+  an empty value such as `None` or `0`, which was wrong. A `BatchProgram`
+  whose `Program` was closed separately also raises `ExecError`. Before,
+  `evaluate()` raised `InvalidIRError`, or crashed the process if the
+  executor had already been created. On a closed
+  `EasySession`, interning a new string, also through `insert` or `remove`,
+  raises `ExecError` instead of `WirelogInternError`. (#232)
 
 ### Fixed
+- Ctrl-C, or any other exception raised by a signal handler, during `close()`
+  no longer makes PyreWire free the same wirelog object twice, which crashed
+  the process. Call `close()` again to finish the cleanup. Until then, the
+  object behaves as closed. This applies to `Program`, `EasySession`,
+  `Session`, `BatchProgram` and `Result`. (#232)
 - `aclose()` on the async proxies (`AsyncEasySession`, `AsyncSession`,
   `AsyncBatchProgram`) waits for the worker thread without blocking the
   event loop. A job still running on the worker that needs the loop to
