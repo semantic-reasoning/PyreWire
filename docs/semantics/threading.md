@@ -148,6 +148,7 @@ What is left after an interrupted call:
 | `snapshot()` and its variants | Nothing is lost. Call it again. |
 | `source_visit()`, `source_rows()` | Nothing is lost. Rows that the visitor already received are passed again when you repeat the visit. |
 | `BatchProgram.evaluate()`, `load_input_files()` with an I/O adapter | Close the program and create a new one. |
+| Creating a `Program`, a session or a `BatchProgram`, and `evaluate()` without an I/O adapter | The new object is freed. Try again. |
 | `close()` | The object behaves as closed. Call `close()` again to finish the cleanup. |
 
 During these calls on the main thread, PyreWire replaces `sys.unraisablehook`.

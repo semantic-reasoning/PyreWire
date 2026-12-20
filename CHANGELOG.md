@@ -77,6 +77,9 @@ wirelog floor and a validated wirelog ref (see
   raises `ExecError` instead of `WirelogInternError`. (#232)
 
 ### Fixed
+- Ctrl-C while PyreWire creates a program, session, executor or result no
+  longer leaks it. Before, an interrupted `BatchProgram.evaluate()` kept the
+  whole result in memory. (#234)
 - Ctrl-C, or any other exception raised by a signal handler, during `close()`
   no longer makes PyreWire free the same wirelog object twice, which crashed
   the process. Call `close()` again to finish the cleanup. Until then, the

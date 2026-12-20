@@ -85,17 +85,17 @@ class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
         rc = ctypes.c_int(0)
         # Creating the executor loads every `.input` relation.
         with capture_adapter_failure() as failure:
-            h = call_c(
+            # Stored at once, so that close() frees it before the program.
+            self._executor = call_c(
                 LIB.wirelog_executor_create,
                 self._program._handle,
                 ctypes.byref(rc),
-                undo=LIB.wirelog_executor_free,
+                undo=OwnedExecutor.free,
                 stored=failure.take_error,
             )
-        if not h:
+        if not self._executor:
             failure.raise_if_set()
             _raise_exec(rc.value)
-        self._executor = OwnedExecutor(h)
 
     def load_facts_from_csv(self, relation: str, csv_path: str | Path) -> None:
         """Load EDB rows for `relation` from a CSV file (batch-only)."""
@@ -125,7 +125,7 @@ class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
         h = LIB.wirelog_evaluate(self._executor, ctypes.byref(rc))
         if not h:
             _raise_exec(rc.value)
-        return Result(ResultHandle(h), program=self._program)
+        return Result(h, program=self._program)
 
     def load_all_facts(self) -> None:
         """Load every inline `.dl` fact into the executor.

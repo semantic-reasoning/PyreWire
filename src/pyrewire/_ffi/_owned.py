@@ -1,6 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0 OR GPL-3.0-or-later
 """Handles that own the wirelog object they point to.
 
+These classes are used as the `restype` of wirelog's create functions, so the
+object has an owner as soon as ctypes has the result. A signal handler that
+raises right after the C call then drops the owner, and `__del__` frees the
+object.
+
 Free an owned object only with `free()`. Passing the handle to the C free
 function directly would free the object twice.
 """

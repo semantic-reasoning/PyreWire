@@ -32,7 +32,7 @@ def _parse(src: bytes) -> ProgramHandle:
     rc = ctypes.c_int(0)
     h = LIB.wirelog_parse_string(src, ctypes.byref(rc))
     assert h, f"parse rc={rc.value}"
-    return ProgramHandle(h)
+    return h
 
 
 def test_create_with_default_backend_and_destroy():
@@ -49,7 +49,7 @@ def test_create_with_default_backend_and_destroy():
         assert sess.value
         LIB.wirelog_session_destroy(sess)
     finally:
-        LIB.wirelog_program_free(prog)
+        prog.free()
 
 
 def test_create_with_columnar_backend_and_workers_2():
@@ -66,7 +66,7 @@ def test_create_with_columnar_backend_and_workers_2():
         assert sess.value
         LIB.wirelog_session_destroy(sess)
     finally:
-        LIB.wirelog_program_free(prog)
+        prog.free()
 
 
 def test_destroy_on_null_handle_is_safe():

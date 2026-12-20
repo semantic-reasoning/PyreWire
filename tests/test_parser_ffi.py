@@ -7,7 +7,6 @@ import ctypes
 
 import pyrewire._ffi._parser  # noqa: F401  -- registers argtypes/restype
 from pyrewire._ffi import LIB
-from pyrewire._ffi._types import ProgramHandle
 
 
 def test_signatures_attached():
@@ -39,7 +38,7 @@ def test_parse_string_simple_program():
     src = b".decl x(a: int32)\n"
     prog = LIB.wirelog_parse_string(src, ctypes.byref(rc))
     assert prog, f"parse_string returned NULL (rc={rc.value})"
-    LIB.wirelog_program_free(ProgramHandle(prog))
+    prog.free()
 
 
 def test_parse_string_invalid_source_returns_null():
@@ -55,10 +54,10 @@ def test_program_get_stratum_count_non_zero_for_program_with_rule():
     prog = LIB.wirelog_parse_string(src, ctypes.byref(rc))
     assert prog
     try:
-        n = LIB.wirelog_program_get_stratum_count(ProgramHandle(prog))
+        n = LIB.wirelog_program_get_stratum_count(prog)
         assert n >= 1
     finally:
-        LIB.wirelog_program_free(ProgramHandle(prog))
+        prog.free()
 
 
 def test_program_is_stratified():
@@ -67,6 +66,6 @@ def test_program_is_stratified():
     prog = LIB.wirelog_parse_string(src, ctypes.byref(rc))
     assert prog
     try:
-        assert LIB.wirelog_program_is_stratified(ProgramHandle(prog))
+        assert LIB.wirelog_program_is_stratified(prog)
     finally:
-        LIB.wirelog_program_free(ProgramHandle(prog))
+        prog.free()
