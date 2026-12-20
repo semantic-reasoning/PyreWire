@@ -77,6 +77,11 @@ wirelog floor and a validated wirelog ref (see
   raises `ExecError` instead of `WirelogInternError`. (#232)
 
 ### Fixed
+- Ctrl-C during `register_adapter` no longer leaves wirelog with a pointer to
+  a freed adapter, which crashed the next program that used the scheme. After
+  an interrupted `register_adapter` or `unregister_adapter`,
+  `registered_schemes()` shows whether the adapter is registered, and it can
+  be unregistered and registered again. (#234)
 - Ctrl-C while PyreWire creates a program, session, executor or result no
   longer leaks it. Before, an interrupted `BatchProgram.evaluate()` kept the
   whole result in memory. (#234)

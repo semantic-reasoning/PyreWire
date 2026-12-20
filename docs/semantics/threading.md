@@ -150,6 +150,7 @@ What is left after an interrupted call:
 | `BatchProgram.evaluate()`, `load_input_files()` with an I/O adapter | Close the program and create a new one. |
 | Creating a `Program`, a session or a `BatchProgram`, and `evaluate()` without an I/O adapter | The new object is freed. Try again. |
 | `close()` | The object behaves as closed. Call `close()` again to finish the cleanup. |
+| `register_adapter()`, `unregister_adapter()` | The adapter is either registered or not; `registered_schemes()` tells which. To register it again, call `unregister_adapter()` first; that does nothing if it is not registered. |
 
 During these calls on the main thread, PyreWire replaces `sys.unraisablehook`.
 Reports from any thread that have nothing to do with the call, such as an

@@ -112,6 +112,7 @@ class _Registration:
     `wirelog_io_unregister_adapter`."""
 
     __slots__ = (
+        "scheme",
         "scheme_bytes",
         "description_bytes",
         "adapter_struct",
@@ -122,6 +123,7 @@ class _Registration:
 
     def __init__(
         self,
+        scheme: str,
         scheme_bytes: bytes,
         description_bytes: bytes,
         adapter_struct: IOAdapterStruct,
@@ -129,6 +131,7 @@ class _Registration:
         validate_cfunc: Any,
         py_instance: Any,
     ) -> None:
+        self.scheme = scheme
         self.scheme_bytes = scheme_bytes
         self.description_bytes = description_bytes
         self.adapter_struct = adapter_struct
@@ -137,8 +140,36 @@ class _Registration:
         self.py_instance = py_instance
 
 
-_REGISTRY: dict[str, _Registration] = {}
-_REGISTRY_LOCK = threading.Lock()
+# Every adapter that wirelog may point to, by `id()`. An adapter is added before
+# wirelog gets its address and dropped only after wirelog has forgotten it.
+# wirelog's own table says which ones are registered. No lock, because an
+# interrupt could leave it held: each step is one dict operation. An interrupt,
+# or threads racing on one scheme, can leave an unused adapter here. Do not
+# sweep those up: one that is just being registered looks the same.
+_REGISTRY: dict[int, _Registration] = {}
+
+# wirelog keeps this many bytes of a scheme, but looks up the whole scheme.
+_SCHEME_MAX_BYTES = 63
+
+
+def _is_registered(registration: _Registration) -> bool:
+    """Whether wirelog may still use the adapter struct of `registration`."""
+    if len(registration.scheme_bytes) > _SCHEME_MAX_BYTES:
+        return True  # wirelog cannot find it, so never drop it
+    found = LIB.wirelog_io_find_adapter(registration.scheme_bytes)
+    return bool(found) and ctypes.addressof(found.contents) == ctypes.addressof(
+        registration.adapter_struct
+    )
+
+
+def _forget_unless_registered(registration: _Registration) -> None:
+    if not _is_registered(registration):
+        _REGISTRY.pop(id(registration), None)
+
+
+def _last_error() -> str:
+    err = LIB.wirelog_io_last_error()
+    return err.decode("utf-8", errors="replace") if err else "unknown error"
 
 
 def _read_field_cfunctype() -> Any:
@@ -405,17 +436,16 @@ def register_adapter(scheme: str, description: str = "") -> Callable[[type], typ
             validate=val_fn,
             user_data=None,
         )
-        rc = LIB.wirelog_io_register_adapter(ctypes.byref(adapter))
-        if rc != 0:
-            err = LIB.wirelog_io_last_error()
-            raise WirelogIOError(
-                f"wirelog_io_register_adapter failed for {scheme!r}: "
-                f"{err.decode('utf-8', errors='replace') if err else 'unknown error'}"
-            )
-        with _REGISTRY_LOCK:
-            # If a previous registration leaked, drop its keep-alive only
-            # after wirelog acknowledges the new one.
-            _REGISTRY[scheme] = _Registration(scheme_b, desc_b, adapter, read_fn, val_fn, instance)
+        registration = _Registration(scheme, scheme_b, desc_b, adapter, read_fn, val_fn, instance)
+        try:
+            _REGISTRY[id(registration)] = registration
+            if LIB.wirelog_io_register_adapter(ctypes.byref(adapter)) != 0:
+                _REGISTRY.pop(id(registration), None)  # refused for certain
+                raise WirelogIOError(
+                    f"wirelog_io_register_adapter failed for {scheme!r}: {_last_error()}"
+                )
+        finally:  # also after an interrupt, when the result is unknown
+            _forget_unless_registered(registration)
         return cls
 
     return deco
@@ -424,23 +454,23 @@ def register_adapter(scheme: str, description: str = "") -> Callable[[type], typ
 def unregister_adapter(scheme: str) -> None:
     """Release a previously-registered adapter. No-op if `scheme` is
     not in the registry."""
-    with _REGISTRY_LOCK:
-        if scheme not in _REGISTRY:
-            return
-        rc = LIB.wirelog_io_unregister_adapter(scheme.encode("utf-8"))
-        if rc != 0:
-            err = LIB.wirelog_io_last_error()
-            raise WirelogIOError(
-                f"wirelog_io_unregister_adapter failed for {scheme!r}: "
-                f"{err.decode('utf-8', errors='replace') if err else 'unknown error'}"
-            )
-        del _REGISTRY[scheme]
+    for registration in list(_REGISTRY.values()):
+        if registration.scheme != scheme or not _is_registered(registration):
+            continue
+        try:
+            if LIB.wirelog_io_unregister_adapter(registration.scheme_bytes) != 0:
+                reason = _last_error()
+                if _is_registered(registration):  # else another thread was faster
+                    raise WirelogIOError(
+                        f"wirelog_io_unregister_adapter failed for {scheme!r}: {reason}"
+                    )
+        finally:
+            _forget_unless_registered(registration)
 
 
 def registered_schemes() -> list[str]:
     """Snapshot of currently-registered schemes (for tests / debugging)."""
-    with _REGISTRY_LOCK:
-        return list(_REGISTRY.keys())
+    return [r.scheme for r in list(_REGISTRY.values()) if _is_registered(r)]
 
 
 __all__ = [

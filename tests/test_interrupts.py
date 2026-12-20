@@ -29,7 +29,7 @@ from pyrewire import BatchProgram, EasySession, Program, Session, WirelogError, 
 from pyrewire import session as session_module
 from pyrewire._core import _libc, callbacks, escapes
 from pyrewire._core.callbacks import CallbackHandle
-from pyrewire._core.errors import ExecError
+from pyrewire._core.errors import ExecError, WirelogIOError
 from pyrewire._core.escapes import call_c, interrupted
 from pyrewire._ffi import LIB
 from pyrewire._ffi._owned import OwnedHandle
@@ -1000,3 +1000,99 @@ def test_no_session_outlives_its_program_after_an_interrupt(monkeypatch, created
         with Program.from_string(SRC) as program:
             Session(program)
     assert order == ["wirelog_session_destroy"] * created + ["wirelog_program_free"]
+
+
+SCHEME = "interrupted"
+
+
+class _Rows:
+    def read(self, _ctx: Any) -> Any:
+        return [[1]]
+
+
+def _pointed_to() -> int | None:
+    found = LIB.wirelog_io_find_adapter(SCHEME.encode())
+    return ctypes.addressof(found.contents) if found else None
+
+
+def _kept() -> list[int]:
+    return [ctypes.addressof(r.adapter_struct) for r in io_adapter._REGISTRY.values()]
+
+
+@pytest.fixture
+def scheme() -> Iterator[None]:
+    yield
+    LIB.wirelog_io_unregister_adapter(SCHEME.encode())
+
+
+@pytest.mark.parametrize("after", [False, True])
+def test_an_interrupted_registration_is_all_or_nothing(monkeypatch, scheme, after):
+    _interrupt(monkeypatch, "wirelog_io_register_adapter", after=after)
+    with pytest.raises(KeyboardInterrupt):
+        io_adapter.register_adapter(SCHEME)(_Rows)
+    gc.collect()
+    assert (SCHEME in io_adapter.registered_schemes()) == after
+    assert _kept() == ([_pointed_to()] if after else [])
+    io_adapter.unregister_adapter(SCHEME)
+    assert _pointed_to() is None
+    io_adapter.register_adapter(SCHEME)(_Rows)
+    with BatchProgram.from_string(ADAPTER_SRC) as program:
+        assert program.evaluate().relation("o") == [(1,)]
+    io_adapter.unregister_adapter(SCHEME)
+    assert _kept() == []
+
+
+@pytest.mark.parametrize("after", [False, True])
+def test_an_interrupted_unregistration_is_all_or_nothing(monkeypatch, scheme, after):
+    io_adapter.register_adapter(SCHEME)(_Rows)
+    _interrupt(monkeypatch, "wirelog_io_unregister_adapter", after=after)
+    with pytest.raises(KeyboardInterrupt):
+        io_adapter.unregister_adapter(SCHEME)
+    assert (SCHEME in io_adapter.registered_schemes()) != after
+    assert _kept() == ([] if after else [_pointed_to()])
+    io_adapter.unregister_adapter(SCHEME)
+    io_adapter.register_adapter(SCHEME)(_Rows)
+    io_adapter.unregister_adapter(SCHEME)
+    assert _pointed_to() is None
+    assert _kept() == []
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_a_refused_duplicate_leaves_the_adapter_alone(monkeypatch, scheme, interrupt):
+    io_adapter.register_adapter(SCHEME)(_Rows)
+    before = _pointed_to()
+    if interrupt:
+        _interrupt(monkeypatch, "wirelog_io_register_adapter", after=True)
+    with pytest.raises(KeyboardInterrupt if interrupt else WirelogIOError):
+        io_adapter.register_adapter(SCHEME)(_Rows)
+    gc.collect()
+    assert _pointed_to() == before
+    assert _kept() == [before]
+    with BatchProgram.from_string(ADAPTER_SRC) as program:
+        assert program.evaluate().relation("o") == [(1,)]
+    io_adapter.unregister_adapter(SCHEME)
+
+
+def test_an_adapter_that_wirelog_cannot_find_is_kept():
+    """wirelog cuts the name, so the pointer cannot be checked or removed."""
+    name = "x" * 64
+    io_adapter.register_adapter(name)(_Rows)
+    try:
+        assert name in io_adapter.registered_schemes()
+        with pytest.raises(WirelogIOError, match="not found"):
+            io_adapter.unregister_adapter(name)
+        assert name in io_adapter.registered_schemes()
+    finally:
+        assert LIB.wirelog_io_unregister_adapter(b"x" * 63) == 0
+        for key, registration in list(io_adapter._REGISTRY.items()):
+            if registration.scheme == name:
+                del io_adapter._REGISTRY[key]
+
+
+def test_a_refused_adapter_is_dropped_even_if_wirelog_cannot_find_it(monkeypatch):
+    name = "x" * 64
+    monkeypatch.setattr(LIB, "wirelog_io_register_adapter", lambda _adapter: -1)
+    with pytest.raises(WirelogIOError):
+        io_adapter.register_adapter(name)(_Rows)
+    assert name not in io_adapter.registered_schemes()
+    assert _kept() == []

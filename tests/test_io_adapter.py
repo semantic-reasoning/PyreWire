@@ -108,10 +108,9 @@ def test_unregister_failure_raises(monkeypatch):
         with pytest.raises(WirelogIOError, match="forced unregister failure"):
             unregister_adapter(scheme)
     finally:
-        # Tear down the registry slot directly — wirelog still owns the
-        # underlying scheme but the adapter struct is harmless once Python
-        # drops its keep-alive references.
-        io_adapter_mod._REGISTRY.pop(scheme, None)
+        monkeypatch.undo()
+        unregister_adapter(scheme)
+    assert scheme not in registered_schemes()
 
 
 def test_io_context_reads_relation_name_via_ffi(monkeypatch):
