@@ -1170,6 +1170,8 @@ thread while the call is in progress.</p>
   <code>complete=False</code>. Any other value, <code>None</code> included, continues.</li>
 <li>An exception raised by the callback stops the visit and propagates
   from <code>source_visit</code> unchanged.</li>
+<li>Ctrl-C during a visit is raised when the visit returns. See
+  <a href="../threading/#signals-and-ctrl-c">Signals and Ctrl-C</a>.</li>
 </ul>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyrewire</span><span class="w"> </span><span class="kn">import</span> <span class="n">EasySession</span><span class="p">,</span> <span class="n">SourceVisitResult</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>

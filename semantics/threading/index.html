@@ -678,6 +678,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#signals-and-ctrl-c" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Signals and Ctrl-C
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1161,6 +1172,49 @@ each. Proving a symbol absent needs two of them (<code>source_validate</code>, t
 keep other threads off the session across both. Inside a visit callback
 on the same session, all four raise <code>SourceQueryBusyError</code>. See
 <a href="../source-inspection/">Source inspection</a>.</p>
+<h2 id="signals-and-ctrl-c">Signals and Ctrl-C<a class="headerlink" href="#signals-and-ctrl-c" title="Permanent link">&para;</a></h2>
+<p>Python runs signal handlers on the main thread, between two bytecodes. While
+wirelog's C code runs there, a handler has to wait for the next callback or for
+the end of the call. If the handler raises, as the default one for Ctrl-C does,
+PyreWire raises that exception when the C call returns.</p>
+<ul>
+<li>The call does not stop at once. No visitor or adapter method starts after the
+  interrupt, but <code>step()</code> and <code>snapshot()</code> first finish in C.</li>
+<li>If several exceptions arrive during one call, a request to stop, such as
+  <code>KeyboardInterrupt</code> or <code>SystemExit</code>, is raised before any other.</li>
+<li>Calls on other threads, which includes the async proxies, are not
+  interrupted.</li>
+</ul>
+<p>What is left after an interrupted call:</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>step()</code>, <code>step_typed()</code></td>
+<td>The session can still be used, but the delta of that step is lost: the next <code>step()</code> returns only later changes. If the signal came before the step started, the step did not run, and the caller cannot tell the two apart. To get the full state, build a new session.</td>
+</tr>
+<tr>
+<td><code>snapshot()</code> and its variants</td>
+<td>Nothing is lost. Call it again.</td>
+</tr>
+<tr>
+<td><code>source_visit()</code>, <code>source_rows()</code></td>
+<td>Nothing is lost. Rows that the visitor already received are passed again when you repeat the visit.</td>
+</tr>
+<tr>
+<td><code>BatchProgram.evaluate()</code>, <code>load_input_files()</code> with an I/O adapter</td>
+<td>Close the program and create a new one.</td>
+</tr>
+</tbody>
+</table>
+<p>During these calls on the main thread, PyreWire replaces <code>sys.unraisablehook</code>.
+Reports from any thread that have nothing to do with the call, such as an
+exception in a <code>__del__</code> method, reach your own hook when the call returns.</p>
 
 
 
