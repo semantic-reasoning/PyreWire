@@ -1210,6 +1210,18 @@ PyreWire raises that exception when the C call returns.</p>
 <td><code>BatchProgram.evaluate()</code>, <code>load_input_files()</code> with an I/O adapter</td>
 <td>Close the program and create a new one.</td>
 </tr>
+<tr>
+<td>Creating a <code>Program</code>, a session or a <code>BatchProgram</code>, and <code>evaluate()</code> without an I/O adapter</td>
+<td>The new object is freed. Try again.</td>
+</tr>
+<tr>
+<td><code>close()</code></td>
+<td>The object behaves as closed. Call <code>close()</code> again to finish the cleanup.</td>
+</tr>
+<tr>
+<td><code>register_adapter()</code>, <code>unregister_adapter()</code></td>
+<td>The adapter is either registered or not; <code>registered_schemes()</code> tells which. To register it again, call <code>unregister_adapter()</code> first; that does nothing if it is not registered.</td>
+</tr>
 </tbody>
 </table>
 <p>During these calls on the main thread, PyreWire replaces <code>sys.unraisablehook</code>.
