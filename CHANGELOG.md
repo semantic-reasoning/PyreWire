@@ -114,6 +114,10 @@ wirelog floor and a validated wirelog ref (see
   that received it, because wirelog may have freed the context. An
   adapter that stored the `ctx` of `validate()` for use in `read()` must
   use the `ctx` that `read()` receives. (#225)
+- An interrupt, such as Ctrl-C, can no longer leave an internal PyreWire
+  lock held when an evaluation starts, when an adapter load allocates its
+  first buffer or when symbols are decoded. On CPython 3.14 the process
+  could then hang on a later call. (#230)
 
 ## [1.1.4] - 2026-11-25
 
