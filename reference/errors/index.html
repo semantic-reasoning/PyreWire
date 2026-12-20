@@ -1423,9 +1423,12 @@ the inherited <code>ExecError</code> code.</p>
 <code>TypedRowError</code>. For example, a row of the wrong width raises <code>ValueError</code>, a
 <code>str</code> value raises <code>TypeError</code>, and an undeclared relation raises plain
 <code>ExecError</code>. The <code>Raises</code> section of <code>Session.insert_typed</code> has the full list.</p>
-<p>Do not rely on <code>TypedRowError</code> to catch integer overflow. PyreWire keeps only the
-low 64 bits of an integer before wirelog sees it, so <code>2**63</code> in an <code>int64</code> column
-is stored as <code>-2**63</code> without an error.</p>
+<p>An integer that does not fit in 64 bits is such a case: it raises <code>ValueError</code>,
+not <code>TypedRowError</code>, even in an <code>int32</code> column. Every insert and remove call on
+<code>EasySession</code> and <code>Session</code> checks this, and a refused call stores or removes
+nothing. The narrower <code>int32</code> range is checked only by the typed calls. An
+untyped call such as <code>EasySession.insert</code> stores <code>2**40</code> in an <code>int32</code> column
+unchanged.</p>
 <h3 id="source-query-statuses-not-produced-by-check">Source-query statuses (not produced by <code>check()</code>)<a class="headerlink" href="#source-query-statuses-not-produced-by-check" title="Permanent link">&para;</a></h3>
 <p>The host source visit calls (<code>EasySession.source_visit</code>,
 <code>Session.source_visit</code>, wirelog &gt;= 0.73.0) and the inspection calls
