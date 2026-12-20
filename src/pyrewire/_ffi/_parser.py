@@ -24,6 +24,7 @@ from __future__ import annotations
 import ctypes
 
 from . import LIB
+from ._owned import OwnedProgram
 from ._types import (
     InternHandle,
     IRNodeHandle,
@@ -37,13 +38,13 @@ from ._types import (
 def _register() -> None:
     err = ctypes.POINTER(ctypes.c_int)
 
-    LIB.wirelog_parse.restype = ProgramHandle
+    LIB.wirelog_parse.restype = OwnedProgram
     LIB.wirelog_parse.argtypes = [ctypes.c_char_p, err]
 
-    LIB.wirelog_parse_string.restype = ProgramHandle
+    LIB.wirelog_parse_string.restype = OwnedProgram
     LIB.wirelog_parse_string.argtypes = [ctypes.c_char_p, err]
 
-    LIB.wirelog_parse_with_error_info.restype = ProgramHandle
+    LIB.wirelog_parse_with_error_info.restype = OwnedProgram
     LIB.wirelog_parse_with_error_info.argtypes = [
         ctypes.c_char_p,
         ctypes.POINTER(ParseErrorStruct),

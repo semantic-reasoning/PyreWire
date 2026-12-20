@@ -26,11 +26,13 @@ from typing import Any
 import pytest
 
 from pyrewire import BatchProgram, EasySession, Program, Session, WirelogError, io_adapter
+from pyrewire import session as session_module
 from pyrewire._core import _libc, callbacks, escapes
 from pyrewire._core.callbacks import CallbackHandle
 from pyrewire._core.errors import ExecError
 from pyrewire._core.escapes import call_c, interrupted
 from pyrewire._ffi import LIB
+from pyrewire._ffi._owned import OwnedHandle
 
 _set_interrupt = ctypes.pythonapi.PyErr_SetInterruptEx
 _set_interrupt.argtypes = [ctypes.c_int]
@@ -930,3 +932,71 @@ def test_a_closed_session_needs_no_lock(kind):
         thread.start()
         thread.join(10)
         assert not thread.is_alive()
+
+
+CREATES = {
+    "from_string": (
+        lambda: partial(Program.from_string, SRC),
+        "wirelog_parse_string",
+        "wirelog_program_free",
+    ),
+    "EasySession": (
+        lambda: partial(EasySession, SRC),
+        "wirelog_easy_open_opts",
+        "wirelog_easy_close",
+    ),
+    "Session": (
+        lambda: partial(Session, Program.from_string(SRC)),
+        "wirelog_session_create",
+        "wirelog_session_destroy",
+    ),
+    "executor": (
+        lambda: BatchProgram.from_string(SRC).load_all_facts,
+        "wirelog_executor_create",
+        "wirelog_executor_free",
+    ),
+    "evaluate": (lambda: _loaded().evaluate, "wirelog_evaluate", "wirelog_result_free"),
+}
+
+
+@pytest.mark.parametrize("kind", CREATES)
+def test_an_object_created_before_an_interrupt_is_freed(monkeypatch, freed, kind):
+    prepare, create, free = CREATES[kind]
+    action = prepare()
+    _interrupt(monkeypatch, create, after=True)
+    with pytest.raises(KeyboardInterrupt):
+        action()
+    del action
+    gc.collect()
+    assert len(freed[free]) == 1
+
+
+def test_every_create_function_returns_an_owner():
+    """`wirelog_parse_with_error_info` is a stub in wirelog, so it has no case above."""
+    for name in (
+        "wirelog_parse",
+        "wirelog_parse_string",
+        "wirelog_parse_with_error_info",
+        "wirelog_executor_create",
+        "wirelog_evaluate",
+    ):
+        assert issubclass(getattr(LIB, name).restype, OwnedHandle), name
+
+
+@pytest.mark.parametrize("created", [True, False])
+def test_no_session_outlives_its_program_after_an_interrupt(monkeypatch, created):
+    """The interrupt comes after the C call, or while the constructor does the rest."""
+    order: list[str] = []
+    for name in ("wirelog_session_destroy", "wirelog_program_free"):
+        real = getattr(LIB, name)
+        monkeypatch.setattr(
+            LIB, name, lambda h, real=real, name=name: (order.append(name), real(h))
+        )
+    if created:
+        _interrupt(monkeypatch, "wirelog_session_create", after=True)
+    else:
+        monkeypatch.setattr(session_module, "InternTable", lambda _fn: _in_c(SIGINT))
+    with pytest.raises(KeyboardInterrupt):
+        with Program.from_string(SRC) as program:
+            Session(program)
+    assert order == ["wirelog_session_destroy"] * created + ["wirelog_program_free"]

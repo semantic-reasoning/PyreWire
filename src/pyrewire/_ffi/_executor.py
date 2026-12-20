@@ -20,13 +20,14 @@ from __future__ import annotations
 import ctypes
 
 from . import LIB
+from ._owned import OwnedExecutor, OwnedResult
 from ._types import ExecutorHandle, ProgramHandle, ResultHandle
 
 
 def _register() -> None:
     err = ctypes.POINTER(ctypes.c_int)
 
-    LIB.wirelog_executor_create.restype = ExecutorHandle
+    LIB.wirelog_executor_create.restype = OwnedExecutor
     LIB.wirelog_executor_create.argtypes = [ProgramHandle, err]
 
     LIB.wirelog_executor_free.restype = None
@@ -40,7 +41,7 @@ def _register() -> None:
         err,
     ]
 
-    LIB.wirelog_evaluate.restype = ResultHandle
+    LIB.wirelog_evaluate.restype = OwnedResult
     LIB.wirelog_evaluate.argtypes = [ExecutorHandle, err]
 
     LIB.wirelog_result_get_relation.restype = ctypes.c_void_p

@@ -1351,16 +1351,6 @@ class Session(AbstractContextManager["Session"]):
     ) -> None:
         self._program = program  # strong reference — program is borrowed
         self._owned = OwnedSession()
-        rc = LIB.wirelog_session_create(
-            program._handle,
-            ctypes.c_int(int(backend)),
-            ctypes.c_uint32(int(num_workers)),
-            ctypes.byref(self._owned),
-        )
-        check(rc)
-        if not self._owned.value:
-            raise ExecError("wirelog_session_create returned a NULL handle")
-
         self._lock: threading.RLock | None = threading.RLock() if lock else None
         self._closed: bool = False
         self._freed: bool = False
@@ -1371,6 +1361,22 @@ class Session(AbstractContextManager["Session"]):
         self._delta_cb: CallbackHandle | None = None
         self._intern = InternTable(self._reject_intern)
         self._compounds: list[Compound] = []
+        # Last, so that no interrupt can leave the constructor with a live session.
+        try:
+            rc = LIB.wirelog_session_create(
+                program._handle,
+                ctypes.c_int(int(backend)),
+                ctypes.c_uint32(int(num_workers)),
+                ctypes.byref(self._owned),
+            )
+            check(rc)
+            if not self._owned.value:
+                raise ExecError("wirelog_session_create returned a NULL handle")
+        except BaseException:
+            # `__del__` would be too late: the traceback keeps this object alive,
+            # and the caller may free the program first.
+            self._owned.free()
+            raise
 
     @property
     def _handle(self) -> SessionHandle:

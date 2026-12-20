@@ -81,7 +81,7 @@ class Program:
         h = LIB.wirelog_parse_string(source.encode("utf-8"), ctypes.byref(rc))
         if not h:
             raise ParseError(f"wirelog_parse_string failed (rc={rc.value})")
-        return cls(ProgramHandle(h))
+        return cls(h)
 
     @classmethod
     def from_file(cls, path: str | Path) -> Program:
@@ -97,7 +97,7 @@ class Program:
                 column=int(info.column) if info.column else None,
                 source=info.source.decode() if info.source else None,
             )
-        return cls(ProgramHandle(h))
+        return cls(h)
 
     # --- introspection ------------------------------------------------------
 
