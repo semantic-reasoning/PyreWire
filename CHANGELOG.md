@@ -129,6 +129,10 @@ wirelog floor and a validated wirelog ref (see
   Ctrl-C on the Threading page for the state after an interrupt. (#230)
 - Delta events of a `step()` that fails are dropped. Before, the next
   `step()` returned them as its own. (#230)
+- An interrupt while a session registers its delta callback no longer makes
+  every later `step()` return no events. An exception that a signal handler
+  raises while `EasySession` decodes a symbol is raised instead of leaving
+  the raw id in the row. (#230)
 
 ## [1.1.4] - 2026-11-25
 

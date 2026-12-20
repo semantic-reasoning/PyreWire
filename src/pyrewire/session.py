@@ -1066,20 +1066,18 @@ class EasySession(AbstractContextManager["EasySession"]):
         self._require_mode(_Mode.INCREMENTAL)
         if fn is None:
             if self._delta_cb is not None:
+                self._delta_cb = None  # first, so an interrupted call is not trusted
                 with self._serialize():
                     rc = LIB.wirelog_easy_set_delta_cb(self._handle, OnDeltaFn(), None)
                 check(rc)
-                self._delta_cb.close()
-                self._delta_cb = None
             return
         if self._delta_cb is None:
-            self._delta_cb = CallbackHandle("delta")
+            cb = CallbackHandle("delta")
+            with self._serialize():
+                rc = LIB.wirelog_easy_set_delta_cb(self._handle, cb.fn, cb.user_data)
+            check(rc)
+            self._delta_cb = cb  # only once wirelog has it
         self._delta_cb._state.user_fn = fn
-        with self._serialize():
-            rc = LIB.wirelog_easy_set_delta_cb(
-                self._handle, self._delta_cb.fn, self._delta_cb.user_data
-            )
-        check(rc)
 
     def step(self) -> list[tuple[str, tuple[object, ...], int]]:
         """Drive one fixpoint step. Returns decoded delta events with
@@ -1095,12 +1093,11 @@ class EasySession(AbstractContextManager["EasySession"]):
         _refuse_during_source_visit(self, "step")
         self._require_mode(_Mode.INCREMENTAL)
         if self._delta_cb is None:
-            self._delta_cb = CallbackHandle("delta")
+            cb = CallbackHandle("delta")
             with self._serialize():
-                rc = LIB.wirelog_easy_set_delta_cb(
-                    self._handle, self._delta_cb.fn, self._delta_cb.user_data
-                )
+                rc = LIB.wirelog_easy_set_delta_cb(self._handle, cb.fn, cb.user_data)
             check(rc)
+            self._delta_cb = cb  # only once wirelog has it
         cb = self._delta_cb
         with self._serialize():
             cb.reset()
@@ -1156,7 +1153,7 @@ class EasySession(AbstractContextManager["EasySession"]):
             if col.type == ColumnType.STRING:
                 try:
                     out.append(self._intern.lookup(int(raw)))
-                except Exception:
+                except WirelogInternError:
                     out.append(int(raw))
             elif col.type == ColumnType.BOOL:
                 out.append(bool(raw))
@@ -1733,13 +1730,12 @@ class Session(AbstractContextManager["Session"]):
         if self._delta_cb is None or self._delta_cb.kind != "typed_delta":
             if self._delta_cb is not None:
                 self._clear_delta_cb()
-            self._delta_cb = CallbackHandle("typed_delta")
+            cb = CallbackHandle("typed_delta")
+            with self._serialize():
+                rc = LIB.wirelog_session_set_typed_delta_cb(self._handle, cb.fn, cb.user_data)
+            check(rc)
+            self._delta_cb = cb  # only once wirelog has it
         self._delta_cb._state.user_fn = fn
-        with self._serialize():
-            rc = LIB.wirelog_session_set_typed_delta_cb(
-                self._handle, self._delta_cb.fn, self._delta_cb.user_data
-            )
-        check(rc)
 
     def step_typed(self) -> list[tuple[str, tuple[LaneValue, ...], int]]:
         """Drive one fixpoint step with typed delta decoding.
@@ -1760,12 +1756,11 @@ class Session(AbstractContextManager["Session"]):
         if self._delta_cb is None or self._delta_cb.kind != "typed_delta":
             if self._delta_cb is not None:
                 self._clear_delta_cb()
-            self._delta_cb = CallbackHandle("typed_delta")
+            cb = CallbackHandle("typed_delta")
             with self._serialize():
-                rc = LIB.wirelog_session_set_typed_delta_cb(
-                    self._handle, self._delta_cb.fn, self._delta_cb.user_data
-                )
+                rc = LIB.wirelog_session_set_typed_delta_cb(self._handle, cb.fn, cb.user_data)
             check(rc)
+            self._delta_cb = cb  # only once wirelog has it
         cb = self._delta_cb
         with self._serialize():
             cb.reset()
@@ -1865,6 +1860,7 @@ class Session(AbstractContextManager["Session"]):
         cb = self._delta_cb
         if cb is None:
             return
+        self._delta_cb = None  # first, so an interrupted call is not trusted
         try:
             with self._serialize():
                 if cb.kind == "typed_delta":
@@ -1876,7 +1872,6 @@ class Session(AbstractContextManager["Session"]):
             check(rc)
         finally:
             cb.close()
-            self._delta_cb = None
 
     def set_delta_callback(self, fn: Callable[[str, tuple[int, ...], int], None] | None) -> None:
         """Register or clear the delta callback. The session enters
@@ -1894,13 +1889,12 @@ class Session(AbstractContextManager["Session"]):
         if self._delta_cb is None or self._delta_cb.kind != "delta":
             if self._delta_cb is not None:
                 self._clear_delta_cb()
-            self._delta_cb = CallbackHandle("delta")
+            cb = CallbackHandle("delta")
+            with self._serialize():
+                rc = LIB.wirelog_session_set_delta_cb(self._handle, cb.fn, cb.user_data)
+            check(rc)
+            self._delta_cb = cb  # only once wirelog has it
         self._delta_cb._state.user_fn = fn
-        with self._serialize():
-            rc = LIB.wirelog_session_set_delta_cb(
-                self._handle, self._delta_cb.fn, self._delta_cb.user_data
-            )
-        check(rc)
 
     def step(self) -> list[tuple[str, tuple[int, ...], int]]:
         """Drive one fixpoint step. Returns `(relation, row, diff)` events
@@ -1915,12 +1909,11 @@ class Session(AbstractContextManager["Session"]):
         if self._delta_cb is None or self._delta_cb.kind != "delta":
             if self._delta_cb is not None:
                 self._clear_delta_cb()
-            self._delta_cb = CallbackHandle("delta")
+            cb = CallbackHandle("delta")
             with self._serialize():
-                rc = LIB.wirelog_session_set_delta_cb(
-                    self._handle, self._delta_cb.fn, self._delta_cb.user_data
-                )
+                rc = LIB.wirelog_session_set_delta_cb(self._handle, cb.fn, cb.user_data)
             check(rc)
+            self._delta_cb = cb  # only once wirelog has it
         cb = self._delta_cb
         with self._serialize():
             cb.reset()
