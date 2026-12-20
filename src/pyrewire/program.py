@@ -23,6 +23,7 @@ from ._core.intern import InternTable
 from ._ffi import LIB
 from ._ffi import _parser as _parser_ffi  # noqa: F401  -- registers argtypes
 from ._ffi._enums import ColumnType, CompoundKind
+from ._ffi._owned import OwnedProgram
 from ._ffi._types import IRNodeHandle, ParseErrorStruct, ProgramHandle
 from .ir import IRNode
 
@@ -62,8 +63,14 @@ class Program:
     def __init__(self, handle: ProgramHandle) -> None:
         if not handle.value:
             raise ParseError("null program handle")
-        self._handle: ProgramHandle = handle
         self._closed = False
+        self._owned = OwnedProgram.adopt(handle)
+
+    @property
+    def _handle(self) -> ProgramHandle:
+        if self._closed:
+            raise ExecError("Program is closed")
+        return self._owned
 
     # --- factory constructors -----------------------------------------------
 
@@ -238,12 +245,8 @@ class Program:
     # --- lifecycle ----------------------------------------------------------
 
     def close(self) -> None:
-        if self._closed:
-            return
-        if self._handle.value:
-            LIB.wirelog_program_free(self._handle)
-        self._handle = ProgramHandle()
-        self._closed = True
+        self._closed = True  # first, so an interrupted close() refuses further calls
+        self._owned.free()
 
     def __enter__(self) -> Program:
         return self

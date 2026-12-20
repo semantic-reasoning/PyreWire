@@ -9,15 +9,18 @@ callback.
 
 from __future__ import annotations
 
+import copy
 import ctypes
 import gc
 import operator
+import pickle
 import signal
 import sys
 import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -25,6 +28,7 @@ import pytest
 from pyrewire import BatchProgram, EasySession, Program, Session, WirelogError, io_adapter
 from pyrewire._core import _libc, callbacks, escapes
 from pyrewire._core.callbacks import CallbackHandle
+from pyrewire._core.errors import ExecError
 from pyrewire._core.escapes import call_c, interrupted
 from pyrewire._ffi import LIB
 
@@ -721,3 +725,208 @@ def test_a_known_symbol_needs_no_lock():
             thread.start()
             thread.join(10)
         assert found == ["a", symbol]
+
+
+# --- creating and freeing wirelog objects (#232, #234) ---------------------
+
+
+def _loaded() -> BatchProgram:
+    program = BatchProgram.from_string(FACTS)
+    program.load_all_facts()
+    return program
+
+
+def _with_delta_callback(session: Any) -> Any:
+    session.set_delta_callback(lambda *_: None)
+    return session
+
+
+# make, the function that frees the object, a call that a closed object refuses
+CLOSES = {
+    "Program": (
+        lambda: Program.from_string(FACTS),
+        "wirelog_program_free",
+        lambda p: p.schema("n"),
+    ),
+    "EasySession": (
+        lambda: _with_delta_callback(_easy()),
+        "wirelog_easy_close",
+        lambda s: s.step(),
+    ),
+    "Session": (
+        lambda: _with_delta_callback(_session()),
+        "wirelog_session_destroy",
+        lambda s: s.step(),
+    ),
+    "BatchProgram": (_loaded, "wirelog_executor_free", lambda b: b.evaluate()),
+    "Result": (lambda: _loaded().evaluate(), "wirelog_result_free", lambda r: r.cardinality("o")),
+}
+
+
+@pytest.fixture
+def freed(monkeypatch) -> dict[str, list[int]]:
+    """Record the address in every call of a free function."""
+    calls: dict[str, list[int]] = {}
+
+    def record(name: str) -> None:
+        real = getattr(LIB, name)
+        addresses = calls[name] = []
+
+        def free(handle: Any) -> None:
+            addresses.append(handle.value)
+            real(handle)
+
+        monkeypatch.setattr(LIB, name, free)
+
+    for name in {"wirelog_program_free"} | {free for _, free, _ in CLOSES.values()}:
+        record(name)
+    return calls
+
+
+def _interrupt(monkeypatch: Any, name: str, *, after: bool) -> None:
+    """Interrupt the next call of a wirelog function, before or after it runs."""
+    real = getattr(LIB, name)
+
+    def fake(*args: Any) -> None:
+        monkeypatch.setattr(LIB, name, real)
+        _in_c(*([partial(real, *args)] if after else []), SIGINT)
+
+    monkeypatch.setattr(LIB, name, fake)
+
+
+@pytest.mark.parametrize("after", [False, True])
+@pytest.mark.parametrize("kind", CLOSES)
+def test_an_interrupted_close_frees_once(monkeypatch, freed, kind, after):
+    make, free, use = CLOSES[kind]
+    obj = make()
+    owned = [obj, obj._program] if kind == "BatchProgram" else [obj]
+    _interrupt(monkeypatch, free, after=after)
+    with pytest.raises(KeyboardInterrupt):
+        obj.close()
+    with pytest.raises(ExecError, match="closed"):
+        use(obj)
+    obj.close()
+    obj.__del__()
+    assert all(o._closed for o in owned)
+    del obj, owned
+    gc.collect()
+    assert len(freed[free]) == after  # interrupted before it, the object leaks
+    for addresses in freed.values():
+        assert len(addresses) == len(set(addresses))
+    if kind == "BatchProgram":
+        assert len(freed["wirelog_program_free"]) == 1
+
+
+@pytest.mark.parametrize("kind", CLOSES)
+def test_close_frees_at_most_once_when_interrupted_at_any_bytecode(reports, freed, kind):
+    make, free, _ = CLOSES[kind]
+    package = str(Path(io_adapter.__file__).parent)
+
+    def interrupt_at(position: int, function: Callable[[], Any]) -> bool:
+        seen = 0
+
+        def trace(frame: Any, event: str, _arg: Any) -> Any:
+            nonlocal seen
+            if not frame.f_code.co_filename.startswith(package):
+                return None
+            frame.f_trace_opcodes = True
+            if event == "opcode":
+                seen += 1
+                if seen == position:
+                    raise KeyboardInterrupt
+            return trace
+
+        before = sys.gettrace()
+        sys.settrace(trace)
+        try:
+            function()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            sys.settrace(before)
+        return seen >= position
+
+    position = 1
+    while True:
+        obj = make()
+        freed[free].clear()
+        interrupted_here = interrupt_at(position, obj.close)
+        obj.close()
+        del obj
+        gc.collect()
+        assert len(freed[free]) <= 1
+        if not interrupted_here:
+            break
+        position += 1
+    assert len(freed[free]) == 1
+
+
+@pytest.mark.parametrize("kind", CLOSES)
+@pytest.mark.parametrize("copied", [copy.deepcopy, pickle.dumps])
+def test_a_wirelog_object_cannot_be_copied(freed, kind, copied):
+    """A copy would own, and free, the same wirelog object."""
+    make, free, _ = CLOSES[kind]
+    with make() as obj:
+        with pytest.raises(ValueError, match="cannot be copied or pickled"):
+            copied(obj)
+        gc.collect()
+        assert freed[free] == []
+    assert len(freed[free]) == 1
+
+
+@pytest.mark.parametrize(
+    "use",
+    [
+        BatchProgram.optimize,
+        BatchProgram.evaluate,
+        BatchProgram.load_all_facts,
+        BatchProgram.load_input_files,
+        BatchProgram.optimizer_debug,
+        lambda b: b.load_facts_from_csv("n", "unused.csv"),
+    ],
+)
+@pytest.mark.parametrize("make", [_loaded, partial(BatchProgram.from_string, FACTS)])
+def test_a_batch_program_refuses_a_closed_program(make, use):
+    """With and without an executor, which points into the program."""
+    with make() as batch:
+        batch.program.close()
+        with pytest.raises(ExecError, match="Program is closed"):
+            use(batch)
+
+
+@pytest.mark.parametrize("kind", ["EasySession", "Session"])
+def test_a_second_close_waits_for_the_first(monkeypatch, kind):
+    """Otherwise its caller could free the program while wirelog still uses it."""
+    make, free, _ = CLOSES[kind]
+    session = make()
+    real = getattr(LIB, free)
+    order: list[str] = []
+
+    def close_again() -> None:
+        session.close()
+        order.append("second close returned")
+
+    second = threading.Thread(target=close_again)
+
+    def slow_free(handle: Any) -> None:
+        second.start()
+        second.join(0.2)  # only a wrong close() returns within this time
+        real(handle)
+        order.append("freed")
+
+    monkeypatch.setattr(LIB, free, slow_free)
+    session.close()
+    second.join(10)
+    assert order == ["freed", "second close returned"]
+
+
+@pytest.mark.parametrize("kind", ["EasySession", "Session"])
+def test_a_closed_session_needs_no_lock(kind):
+    """Python 3.14 can leave the lock held, and `__del__` must not wait for it."""
+    session = CLOSES[kind][0]()
+    session.close()
+    with session._lock:
+        thread = threading.Thread(target=session.close, daemon=True)
+        thread.start()
+        thread.join(10)
+        assert not thread.is_alive()
