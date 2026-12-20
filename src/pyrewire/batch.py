@@ -29,6 +29,7 @@ from types import TracebackType
 from typing import Any
 
 from ._core.errors import ExecError, check
+from ._core.escapes import call_c
 from ._core.stdcapture import capture_c_stdout
 from ._ffi import LIB
 from ._ffi import _executor as _executor_ffi  # noqa: F401  -- registers argtypes
@@ -83,7 +84,13 @@ class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
         rc = ctypes.c_int(0)
         # Creating the executor loads every `.input` relation.
         with capture_adapter_failure() as failure:
-            h = LIB.wirelog_executor_create(self._program._handle, ctypes.byref(rc))
+            h = call_c(
+                LIB.wirelog_executor_create,
+                self._program._handle,
+                ctypes.byref(rc),
+                undo=LIB.wirelog_executor_free,
+                stored=failure.take_error,
+            )
         if not h:
             failure.raise_if_set()
             _raise_exec(rc.value)
@@ -149,9 +156,11 @@ class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
         self._check_open()
         self._ensure_executor()
         with capture_adapter_failure() as failure:
-            rc = LIB.wirelog_load_input_files(
+            rc = call_c(
+                LIB.wirelog_load_input_files,
                 self._program._handle,
                 ctypes.cast(self._executor, ctypes.c_void_p),
+                stored=failure.take_error,
             )
         if rc != 0:
             failure.raise_if_set()

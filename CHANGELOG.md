@@ -118,6 +118,17 @@ wirelog floor and a validated wirelog ref (see
   lock held when an evaluation starts, when an adapter load allocates its
   first buffer or when symbols are decoded. On CPython 3.14 the process
   could then hang on a later call. (#230)
+- Ctrl-C, or any other exception raised by a signal handler, is no longer
+  lost when it arrives while wirelog is running on the main thread. Before,
+  `step()`, `snapshot()`, `source_visit()`, `source_rows()` and their
+  variants could return with rows missing, and an I/O adapter load could
+  give an empty relation or a bare `I/O error`. The exception is now raised
+  when the call returns, and a request to stop is raised before any other
+  exception. During such a call PyreWire replaces `sys.unraisablehook`, so
+  unrelated reports reach your own hook when the call ends. See Signals and
+  Ctrl-C on the Threading page for the state after an interrupt. (#230)
+- Delta events of a `step()` that fails are dropped. Before, the next
+  `step()` returned them as its own. (#230)
 
 ## [1.1.4] - 2026-11-25
 

@@ -15,7 +15,9 @@ hard requirements that this module enforces:
    callback must not propagate across the FFI boundary. The
    trampolines `try/except BaseException` and stash the error on
    the registry slot. `CallbackHandle.drain()` then re-raises after
-   wirelog has returned control to Python.
+   wirelog has returned control to Python. A signal handler can raise
+   before the `try` starts; `escapes.call_c` recovers that exception, so
+   every C call that runs a trampoline goes through it.
 
 The four trampolines (`_delta_trampoline`, `_tuple_trampoline`,
 `_typed_delta_trampoline`, `_source_row_trampoline`) are module-level
@@ -39,6 +41,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .._ffi._types import OnDeltaFn, OnTupleFn, OnTypedTupleFn, SourceRowFn
+from .escapes import c_callback, interrupted, more_urgent
 from .lanes import decode_typed_row
 
 # Event payloads buffered by the trampolines. The first element is the
@@ -64,12 +67,13 @@ _TOKENS = itertools.count(1)
 
 # --- module-level trampolines ----------------------------------------------
 #
-# Every trampoline defensively swallows all exceptions. They store the
-# exception on the registry slot (best effort) so `drain()` can re-raise
-# it. Never let one propagate into wirelog's C call.
+# Every trampoline stores its exceptions on the registry slot so `drain()`
+# can re-raise them. Only before the slot is known does one leave the
+# trampoline, and then `call_c` raises it.
 
 
 @OnDeltaFn  # type: ignore[untyped-decorator]
+@c_callback
 def _delta_trampoline(
     relation: bytes,
     row: ctypes._Pointer[ctypes.c_int64],
@@ -89,11 +93,13 @@ def _delta_trampoline(
         values: tuple[int, ...] = tuple(int(row[i]) for i in range(n))
         state.queue.append(("delta", rel, values, int(diff)))
     except BaseException as exc:  # never propagate to C
-        if state is not None:
-            state.last_error = exc
+        if state is None:
+            raise  # reported by ctypes, and raised by `call_c`
+        state.last_error = more_urgent(state.last_error, exc)
 
 
 @OnTupleFn  # type: ignore[untyped-decorator]
+@c_callback
 def _tuple_trampoline(
     relation: bytes,
     row: ctypes._Pointer[ctypes.c_int64],
@@ -112,11 +118,13 @@ def _tuple_trampoline(
         values: tuple[int, ...] = tuple(int(row[i]) for i in range(n))
         state.queue.append(("tuple", rel, values))
     except BaseException as exc:
-        if state is not None:
-            state.last_error = exc
+        if state is None:
+            raise  # reported by ctypes, and raised by `call_c`
+        state.last_error = more_urgent(state.last_error, exc)
 
 
 @OnTypedTupleFn  # type: ignore[untyped-decorator]
+@c_callback
 def _typed_delta_trampoline(
     relation: bytes,
     row: Any,
@@ -140,11 +148,13 @@ def _typed_delta_trampoline(
         rel = relation.decode() if relation else ""
         state.queue.append(("typed_delta", rel, decode_typed_row(row[0]), int(diff)))
     except BaseException as exc:  # never propagate to C
-        if state is not None:
-            state.last_error = exc
+        if state is None:
+            raise  # reported by ctypes, and raised by `call_c`
+        state.last_error = more_urgent(state.last_error, exc)
 
 
 @SourceRowFn  # type: ignore[untyped-decorator]
+@c_callback
 def _source_row_trampoline(
     lanes: ctypes._Pointer[ctypes.c_int64],
     ncols: int,
@@ -165,12 +175,15 @@ def _source_row_trampoline(
         state = _REGISTRY.get(token)
         if state is None or state.user_fn is None or state.last_error is not None:
             return False
+        if interrupted():
+            return False
         n = int(ncols)
         values: tuple[int, ...] = tuple(int(lanes[i]) for i in range(n))
         return bool(state.user_fn(values))
     except BaseException as exc:  # never propagate to C
-        if state is not None:
-            state.last_error = exc
+        if state is None:
+            raise  # reported by ctypes, and raised by `call_c`
+        state.last_error = more_urgent(state.last_error, exc)
         return False
 
 
@@ -207,6 +220,16 @@ class CallbackHandle:
         if self.kind == "source_row":
             return _source_row_trampoline
         return _tuple_trampoline
+
+    def reset(self) -> None:
+        """Drop the events and the error that a failed call left behind."""
+        self._state.queue.clear()
+        self._state.last_error = None
+
+    def take_error(self) -> BaseException | None:
+        """Return the exception that a callback stored, and forget it."""
+        error, self._state.last_error = self._state.last_error, None
+        return error
 
     def drain(self) -> list[Event]:
         """Pop and return all queued events. If a callback raised, the

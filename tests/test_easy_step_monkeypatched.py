@@ -136,14 +136,18 @@ def test_decode_row_handles_extra_ids():
         assert decoded == (5, 99, 100)
 
 
-def test_step_with_callback_invokes_user_fn(session):
+def test_step_with_callback_invokes_user_fn(session, monkeypatch):
     """When `step()` has events, the user callback fires per delta.
     We can't make wirelog produce events under monkeypatch, so we
     inject one directly into the trampoline queue and call step()."""
     received: list[Any] = []
     session.set_delta_callback(received.append)
-    # Pretend wirelog buffered one delta.
-    session._delta_cb._state.queue.append(("delta", "edge", (1, 2), 1))
+
+    def fake_step(_handle: Any) -> int:
+        session._delta_cb._state.queue.append(("delta", "edge", (1, 2), 1))
+        return 0
+
+    monkeypatch.setattr(LIB, "wirelog_easy_step", fake_step)
     decoded = session.step()
     assert decoded == [("edge", (1, 2), 1)]
     assert received == [("edge", (1, 2), 1)]

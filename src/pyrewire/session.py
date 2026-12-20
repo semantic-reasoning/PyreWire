@@ -40,6 +40,7 @@ from ._core.errors import (
     check,
     raise_for_source_status,
 )
+from ._core.escapes import call_c
 from ._core.intern import InternTable
 from ._core.lanes import INT64_MAX, INT64_MIN, LaneInput, LaneValue, check_int64, encode_lane
 from ._ffi import LIB
@@ -247,7 +248,8 @@ def _run_source_visit(
             session._source_visit_owner = threading.get_ident()
             session._source_visit_relation = relation
             try:
-                status = c_fn(
+                status = call_c(
+                    c_fn,
                     session._handle,
                     relation_b,
                     ctypes.c_uint32(ncols),
@@ -256,6 +258,7 @@ def _run_source_visit(
                     cb.user_data,
                     ctypes.byref(visited),
                     ctypes.byref(complete),
+                    stored=cb.take_error,
                 )
             finally:
                 session._source_visit_owner = None
@@ -1083,7 +1086,12 @@ class EasySession(AbstractContextManager["EasySession"]):
         `STRING` columns reverse-interned through the session's
         `InternTable` and numeric/bool/float columns decoded by the
         per-relation schema cache. Commits the session to INCREMENTAL
-        mode."""
+        mode.
+
+        An exception raised by a signal handler, such as Ctrl-C, is raised
+        when wirelog returns. The session can still be used, but the delta of
+        that step is lost.
+        """
         _refuse_during_source_visit(self, "step")
         self._require_mode(_Mode.INCREMENTAL)
         if self._delta_cb is None:
@@ -1093,10 +1101,12 @@ class EasySession(AbstractContextManager["EasySession"]):
                     self._handle, self._delta_cb.fn, self._delta_cb.user_data
                 )
             check(rc)
+        cb = self._delta_cb
         with self._serialize():
-            rc = LIB.wirelog_easy_step(self._handle)
+            cb.reset()
+            rc = call_c(LIB.wirelog_easy_step, self._handle, stored=cb.take_error)
+            events = cb.drain()
         check(rc)
-        events = self._delta_cb.drain()
         self._pending_easy_inputs.clear()
         decoded: list[tuple[str, tuple[object, ...], int]] = []
         for _kind, rel, ids, diff in events:
@@ -1115,14 +1125,16 @@ class EasySession(AbstractContextManager["EasySession"]):
         cb = CallbackHandle("tuple")
         try:
             with self._serialize():
-                rc = LIB.wirelog_easy_snapshot(
+                rc = call_c(
+                    LIB.wirelog_easy_snapshot,
                     self._handle,
                     relation.encode("utf-8"),
                     cb.fn,
                     cb.user_data,
+                    stored=cb.take_error,
                 )
-            check(rc)
             events = cb.drain()
+            check(rc)
             self._pending_easy_inputs.clear()
         finally:
             cb.close()
@@ -1678,9 +1690,15 @@ class Session(AbstractContextManager["Session"]):
         cb = CallbackHandle("typed_delta")
         try:
             with self._serialize():
-                rc = LIB.wirelog_session_snapshot_typed(self._handle, cb.fn, cb.user_data)
-            check(rc)
+                rc = call_c(
+                    LIB.wirelog_session_snapshot_typed,
+                    self._handle,
+                    cb.fn,
+                    cb.user_data,
+                    stored=cb.take_error,
+                )
             events = cb.drain()
+            check(rc)
         finally:
             cb.close()
         return [(rel, vals) for _kind, rel, vals, _diff in events]
@@ -1731,6 +1749,10 @@ class Session(AbstractContextManager["Session"]):
         declares a FLOAT column this is the only one of the two that
         works - `step()` raises `ExecError`, because wirelog refuses to
         install the untyped delta callback there.
+
+        An exception raised by a signal handler, such as Ctrl-C, is raised
+        when wirelog returns. The session can still be used, but the delta of
+        that step is lost.
         """
         _refuse_during_source_visit(self, "step_typed")
         self._require_typed_row_api("step_typed()")
@@ -1744,10 +1766,12 @@ class Session(AbstractContextManager["Session"]):
                     self._handle, self._delta_cb.fn, self._delta_cb.user_data
                 )
             check(rc)
+        cb = self._delta_cb
         with self._serialize():
-            rc = LIB.wirelog_session_step(self._handle)
+            cb.reset()
+            rc = call_c(LIB.wirelog_session_step, self._handle, stored=cb.take_error)
+            events = cb.drain()
         check(rc)
-        events = self._delta_cb.drain()
         return [(rel, vals, diff) for _kind, rel, vals, diff in events]
 
     # --- zero-copy NumPy path (#22) ----------------------------------------
@@ -1880,7 +1904,12 @@ class Session(AbstractContextManager["Session"]):
 
     def step(self) -> list[tuple[str, tuple[int, ...], int]]:
         """Drive one fixpoint step. Returns `(relation, row, diff)` events
-        that wirelog emitted for the delta callback during this step."""
+        that wirelog emitted for the delta callback during this step.
+
+        An exception raised by a signal handler, such as Ctrl-C, is raised
+        when wirelog returns. The session can still be used, but the delta of
+        that step is lost.
+        """
         _refuse_during_source_visit(self, "step")
         self._require_mode(_Mode.INCREMENTAL)
         if self._delta_cb is None or self._delta_cb.kind != "delta":
@@ -1892,10 +1921,12 @@ class Session(AbstractContextManager["Session"]):
                     self._handle, self._delta_cb.fn, self._delta_cb.user_data
                 )
             check(rc)
+        cb = self._delta_cb
         with self._serialize():
-            rc = LIB.wirelog_session_step(self._handle)
+            cb.reset()
+            rc = call_c(LIB.wirelog_session_step, self._handle, stored=cb.take_error)
+            events = cb.drain()
         check(rc)
-        events = self._delta_cb.drain()
         return [(rel, vals, diff) for _kind, rel, vals, diff in events]
 
     def snapshot(self) -> list[tuple[str, tuple[int, ...]]]:
@@ -1909,9 +1940,15 @@ class Session(AbstractContextManager["Session"]):
         cb = CallbackHandle("tuple")
         try:
             with self._serialize():
-                rc = LIB.wirelog_session_snapshot(self._handle, cb.fn, cb.user_data)
-            check(rc)
+                rc = call_c(
+                    LIB.wirelog_session_snapshot,
+                    self._handle,
+                    cb.fn,
+                    cb.user_data,
+                    stored=cb.take_error,
+                )
             events = cb.drain()
+            check(rc)
         finally:
             cb.close()
         return [(rel, vals) for _kind, rel, vals in events]
@@ -1933,9 +1970,15 @@ class Session(AbstractContextManager["Session"]):
         cb = CallbackHandle("tuple")
         try:
             with self._serialize():
-                rc = LIB.wirelog_session_snapshot(self._handle, cb.fn, cb.user_data)
-            check(rc)
+                rc = call_c(
+                    LIB.wirelog_session_snapshot,
+                    self._handle,
+                    cb.fn,
+                    cb.user_data,
+                    stored=cb.take_error,
+                )
             events = cb.drain()
+            check(rc)
         finally:
             cb.close()
         grouped: dict[str, list[tuple[int, ...]]] = {}

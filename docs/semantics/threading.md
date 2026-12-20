@@ -125,3 +125,30 @@ each. Proving a symbol absent needs two of them (`source_validate`, then
 keep other threads off the session across both. Inside a visit callback
 on the same session, all four raise `SourceQueryBusyError`. See
 [Source inspection](source-inspection.md).
+
+## Signals and Ctrl-C
+
+Python runs signal handlers on the main thread, between two bytecodes. While
+wirelog's C code runs there, a handler has to wait for the next callback or for
+the end of the call. If the handler raises, as the default one for Ctrl-C does,
+PyreWire raises that exception when the C call returns.
+
+- The call does not stop at once. No visitor or adapter method starts after the
+  interrupt, but `step()` and `snapshot()` first finish in C.
+- If several exceptions arrive during one call, a request to stop, such as
+  `KeyboardInterrupt` or `SystemExit`, is raised before any other.
+- Calls on other threads, which includes the async proxies, are not
+  interrupted.
+
+What is left after an interrupted call:
+
+| Call | State |
+|---|---|
+| `step()`, `step_typed()` | The session can still be used, but the delta of that step is lost: the next `step()` returns only later changes. If the signal came before the step started, the step did not run, and the caller cannot tell the two apart. To get the full state, build a new session. |
+| `snapshot()` and its variants | Nothing is lost. Call it again. |
+| `source_visit()`, `source_rows()` | Nothing is lost. Rows that the visitor already received are passed again when you repeat the visit. |
+| `BatchProgram.evaluate()`, `load_input_files()` with an I/O adapter | Close the program and create a new one. |
+
+During these calls on the main thread, PyreWire replaces `sys.unraisablehook`.
+Reports from any thread that have nothing to do with the call, such as an
+exception in a `__del__` method, reach your own hook when the call returns.
