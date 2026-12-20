@@ -1,15 +1,608 @@
 # SPDX-License-Identifier: Apache-2.0 OR GPL-3.0-or-later
-"""A signal that arrives while wirelog's C code runs must not be lost (#230)."""
+"""A signal that arrives while wirelog's C code runs must not be lost (#230).
+
+No test depends on timing. `PyErr_SetInterruptEx` marks a signal as received,
+and `list(map(operator.call, ...))` runs it and the wirelog function without a
+bytecode in between, so the handler runs at the first instruction of the next
+callback.
+"""
 
 from __future__ import annotations
 
+import ctypes
+import gc
+import operator
+import signal
+import sys
 import threading
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
-from pyrewire import EasySession
-from pyrewire._core import _libc, callbacks
+import pytest
+
+from pyrewire import BatchProgram, EasySession, Program, Session, WirelogError, io_adapter
+from pyrewire._core import _libc, callbacks, escapes
+from pyrewire._core.callbacks import CallbackHandle
+from pyrewire._core.escapes import call_c, interrupted
+from pyrewire._ffi import LIB
+
+_set_interrupt = ctypes.pythonapi.PyErr_SetInterruptEx
+_set_interrupt.argtypes = [ctypes.c_int]
+
+# The same function in the shape of an adapter's `validate`.
+_interrupt_in_validate = ctypes.PYFUNCTYPE(
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_void_p,
+    ctypes.c_void_p,
+    ctypes.c_size_t,
+    ctypes.c_void_p,
+)(("PyErr_SetInterruptEx", ctypes.pythonapi))
+
+SIGINT = partial(_set_interrupt, int(signal.SIGINT))
+SIGTERM = partial(_set_interrupt, int(signal.SIGTERM))
+
+
+class Handled(Exception):
+    """Raised by the SIGTERM handler."""
+
+
+def _raise_handled(_signum: int, _frame: Any) -> None:
+    raise Handled
+
+
+@pytest.fixture(autouse=True)
+def handlers() -> Iterator[None]:
+    """Own handlers, because a background job starts with SIGINT ignored.
+
+    The collector is off, because a `__del__` it runs could take the signal.
+    """
+    gc.collect()
+    gc.disable()
+    hook = sys.unraisablehook
+    old = [
+        (number, signal.signal(number, handler))
+        for number, handler in (
+            (signal.SIGINT, signal.default_int_handler),
+            (signal.SIGTERM, _raise_handled),
+        )
+    ]
+    yield
+    gc.enable()
+    for number, handler in old:
+        signal.signal(number, handler)
+    assert sys.unraisablehook is hook
+
+
+def _in_c(*functions: Callable[[], Any]) -> list[Any]:
+    """Call the functions in turn without running a bytecode in between."""
+    return list(map(operator.call, functions))
+
+
+@pytest.fixture
+def pending(monkeypatch) -> Callable[..., None]:
+    """Make the next call of a wirelog function start with signals pending."""
+
+    def arm(name: str, *signals: Callable[[], Any]) -> None:
+        real = getattr(LIB, name)
+
+        def fake(*args: Any) -> Any:
+            monkeypatch.setattr(LIB, name, real)
+            return _in_c(*signals, partial(real, *args))[-1]
+
+        monkeypatch.setattr(LIB, name, fake)
+
+    return arm
+
 
 SRC = ".decl n(a: int64)\n.decl o(a: int64)\no(X) :- n(X).\n"
+FACTS = SRC + "n(1). n(2). n(3).\n"
+
+
+def _easy() -> EasySession:
+    session = EasySession(SRC)
+    for value in range(3):
+        session.insert("n", [value])
+    return session
+
+
+def _session() -> Session:
+    session = Session(Program.from_string(SRC))
+    session.insert("n", [[0], [1], [2]])
+    return session
+
+
+def _facts() -> Session:
+    return Session(Program.from_string(FACTS))
+
+
+CALLS = {
+    "easy step": (_easy, "wirelog_easy_step", lambda s: s.step()),
+    "easy snapshot": (_easy, "wirelog_easy_snapshot", lambda s: s.snapshot("o")),
+    "easy source_rows": (
+        _easy,
+        "wirelog_easy_source_visit",
+        lambda s: s.source_rows("n", max_rows=9),
+    ),
+    "step": (_session, "wirelog_session_step", lambda s: s.step()),
+    "step_typed": (_session, "wirelog_session_step", lambda s: s.step_typed()),
+    "snapshot": (_facts, "wirelog_session_snapshot", lambda s: s.snapshot()),
+    "snapshot_typed": (_facts, "wirelog_session_snapshot_typed", lambda s: s.snapshot_typed()),
+    "source_visit": (
+        _session,
+        "wirelog_session_source_visit",
+        lambda s: s.source_visit("n", lambda row: None, max_rows=9),
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("signals", "expected"),
+    [
+        ((SIGINT,), KeyboardInterrupt),
+        ((SIGTERM,), Handled),
+        # Python handles the lower number first on every platform.
+        ((SIGTERM, SIGINT), KeyboardInterrupt),
+    ],
+    ids=["sigint", "sigterm", "both"],
+)
+@pytest.mark.parametrize("call", CALLS)
+def test_a_signal_during_the_call_raises(reports, pending, call, signals, expected):
+    make, function, run = CALLS[call]
+    with make() as session:
+        pending(function, *signals)
+        with pytest.raises(expected):
+            run(session)
+        if len(signals) == 2:  # SIGTERM may stay pending until now
+            try:
+                SIGTERM()
+            except Handled:
+                pass
+        # The session is usable; a visit or a snapshot starts over.
+        if "step" not in call:
+            assert run(session)
+
+
+def test_the_delta_of_an_interrupted_step_is_lost(pending):
+    with _easy() as session:
+        pending("wirelog_easy_step", SIGINT)
+        with pytest.raises(KeyboardInterrupt):
+            session.step()
+        session.insert("n", [9])
+        assert session.step() == [("o", (9,), 1)]
+
+
+@pytest.mark.parametrize("kind", ["delta", "tuple", "source_row"])
+@pytest.mark.parametrize("position", range(4))
+def test_any_row_may_be_interrupted(kind, position):
+    seen: list[Any] = []
+    cb = CallbackHandle(kind, lambda row: seen.append(row) is None)
+    lanes = (ctypes.c_int64 * 1)(7)
+    head: tuple[Any, ...] = () if kind == "source_row" else (b"r",)
+    tail: tuple[Any, ...] = (1, cb.user_data) if kind != "delta" else (1, 1, cb.user_data)
+    row = partial(cb.fn, *head, lanes, *tail)
+    calls = [row] * 4
+    calls.insert(position, SIGINT)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            call_c(_in_c, *calls)
+        # No user code runs after the interrupt.
+        assert len(seen) == (position if kind == "source_row" else 0)
+    finally:
+        cb.close()
+
+
+ADAPTER_SRC = """
+.decl n(a: int64)
+.input n(io="interrupted", filename="x")
+.decl m(a: int64)
+.input m(io="interrupted", filename="x")
+.decl o(a: int64)
+o(X) :- n(X), m(X).
+"""
+
+
+@pytest.fixture
+def reads(monkeypatch) -> Iterator[list[str]]:
+    """Register an adapter whose `validate` leaves SIGINT pending."""
+    names: list[str] = []
+
+    def build(_instance: Any, _scheme: str = "") -> Any:
+        function = partial(_interrupt_in_validate, int(signal.SIGINT))
+        return io_adapter._validate_field_cfunctype()(function)
+
+    monkeypatch.setattr(io_adapter, "_build_validate_cfunc", build)
+
+    @io_adapter.register_adapter("interrupted")
+    class _Adapter:
+        def read(self, ctx: Any) -> Any:
+            names.append(ctx.relation_name)
+            return [[1]]
+
+    yield names
+    io_adapter.unregister_adapter("interrupted")
+
+
+def test_an_interrupt_at_the_start_of_read_raises(reports, reads):
+    with BatchProgram.from_string(ADAPTER_SRC) as program:
+        with pytest.raises(KeyboardInterrupt):
+            program.evaluate()
+        assert not program._executor.value
+    assert reads == []
+
+
+@pytest.mark.parametrize("method", ["evaluate", "load_input_files"])
+def test_an_interrupted_adapter_load_raises(monkeypatch, pending, method):
+    names: list[str] = []
+
+    @io_adapter.register_adapter("interrupted")
+    class _Adapter:
+        def read(self, ctx: Any) -> Any:
+            names.append(ctx.relation_name)
+            return [[1]]
+
+    try:
+        with BatchProgram.from_string(ADAPTER_SRC) as program:
+            if method == "load_input_files":
+                program._ensure_executor()
+                names.clear()
+                pending("wirelog_load_input_files", SIGINT)
+            else:
+                pending("wirelog_executor_create", SIGINT)
+            with pytest.raises(KeyboardInterrupt):
+                getattr(program, method)()
+    finally:
+        io_adapter.unregister_adapter("interrupted")
+    assert names == []  # no adapter ran after the interrupt
+
+
+def test_a_result_is_undone_when_the_call_is_interrupted():
+    undone: list[Any] = []
+    cb = CallbackHandle("tuple")
+    row = partial(cb.fn, b"r", (ctypes.c_int64 * 1)(7), 1, cb.user_data)
+    with pytest.raises(KeyboardInterrupt):
+        call_c(_in_c, SIGINT, row, undo=undone.append)
+    assert len(undone) == 1
+    cb.close()
+
+
+class _FailingDel:
+    def __del__(self) -> None:
+        raise RuntimeError("del")
+
+
+def _drop() -> str:
+    _FailingDel()
+    return "result"
+
+
+def _drop_in_thread() -> str:
+    thread = threading.Thread(target=_drop)
+    thread.start()
+    thread.join()
+    return "result"
+
+
+@pytest.mark.parametrize("function", [_drop, _drop_in_thread])
+def test_other_reports_reach_the_installed_hook(monkeypatch, function):
+    reports: list[str] = []
+    monkeypatch.setattr(sys, "unraisablehook", lambda r: reports.append(str(r.exc_value)))
+    assert call_c(function) == "result"
+    assert reports == ["del"]
+
+
+def test_a_hook_saved_during_a_call_still_works(monkeypatch):
+    reports: list[str] = []
+    monkeypatch.setattr(sys, "unraisablehook", lambda r: reports.append(str(r.exc_value)))
+    saved = call_c(lambda: sys.unraisablehook)
+    monkeypatch.setattr(sys, "unraisablehook", saved)
+    _drop()
+    call_c(_drop)
+    assert reports == ["del", "del"]
+
+
+def test_a_hook_installed_during_a_call_stays(monkeypatch):
+    monkeypatch.setattr(sys, "unraisablehook", sys.unraisablehook)
+    hook = print
+    call_c(lambda: setattr(sys, "unraisablehook", hook))
+    assert sys.unraisablehook is hook
+
+
+class StopWorker(Exception):
+    """Injected into a worker thread."""
+
+
+def _row_call(cb: CallbackHandle) -> Callable[[], Any]:
+    head: tuple[Any, ...] = () if cb.kind == "source_row" else (b"r",)
+    tail: tuple[Any, ...] = (1, 1) if cb.kind == "delta" else (1,)
+    return partial(cb.fn, *head, (ctypes.c_int64 * 1)(7), *tail, cb.user_data)
+
+
+@pytest.fixture
+def reports(monkeypatch) -> list[str]:
+    """Collect what reaches the hook that the application installed."""
+    names: list[str] = []
+    monkeypatch.setattr(
+        sys, "unraisablehook", lambda report: names.append(type(report.exc_value).__name__)
+    )
+    return names
+
+
+def test_ctrl_c_wins_over_an_exception_that_escaped_before_it(reports):
+    """Otherwise `except Handled: retry` would swallow Ctrl-C."""
+    cb = CallbackHandle("delta")
+    row = _row_call(cb)
+    with pytest.raises(KeyboardInterrupt):
+        call_c(_in_c, SIGTERM, row, SIGINT, row)
+    assert reports == ["Handled"]
+    cb.close()
+
+
+def test_an_exception_that_escaped_after_ctrl_c_is_reported(reports):
+    cb = CallbackHandle("delta")
+    row = _row_call(cb)
+    with pytest.raises(KeyboardInterrupt):
+        call_c(_in_c, SIGINT, row, SIGTERM, row)
+    assert reports == ["Handled"]
+    cb.close()
+
+
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, SystemExit])
+def test_a_stored_stop_wins_over_an_escaped_exception(reports, stop):
+    """The stop arrived inside a callback, so the callback stored it."""
+
+    def visitor(_row: Any) -> bool:
+        raise stop
+
+    cb = CallbackHandle("source_row", visitor)
+    row = _row_call(cb)
+    with pytest.raises(stop) as caught:
+        call_c(_in_c, row, SIGTERM, row, stored=cb.take_error)
+    assert "Handled" in caught.value.__notes__[0]
+    assert cb.drain() == []
+    cb.close()
+
+
+def test_an_escaped_exception_wins_over_a_stored_one():
+    def visitor(_row: Any) -> bool:
+        raise ValueError("stored")
+
+    cb = CallbackHandle("source_row", visitor)
+    row = _row_call(cb)
+    with pytest.raises(Handled) as caught:
+        call_c(_in_c, row, SIGTERM, row, stored=cb.take_error)
+    assert "ValueError: stored" in caught.value.__notes__[0]
+    cb.close()
+
+
+def test_ctrl_c_wins_over_an_exception_raised_after_the_last_callback():
+    cb = CallbackHandle("delta")
+
+    def after() -> None:
+        raise Handled
+
+    with pytest.raises(KeyboardInterrupt):
+        call_c(_in_c, SIGINT, _row_call(cb), after)
+    cb.close()
+
+
+def test_a_stored_ctrl_c_is_not_replaced_by_a_later_exception(monkeypatch):
+    errors: list[BaseException] = [KeyboardInterrupt(), Handled()]
+
+    def decode(_row: Any) -> Any:
+        raise errors.pop(0)
+
+    monkeypatch.setattr(callbacks, "decode_typed_row", decode)
+    cb = CallbackHandle("typed_delta")
+    row = callbacks.OnTypedTupleFn
+    descriptor = row._argtypes_[1]._type_()
+    for _ in range(2):
+        cb.fn(b"r", ctypes.pointer(descriptor), 1, cb.user_data)
+    with pytest.raises(KeyboardInterrupt):
+        cb.drain()
+    cb.close()
+
+
+def test_an_exception_in_a_callback_of_another_thread_is_not_raised(reports):
+    """The hook sees every thread, but the main thread's call succeeded."""
+    worker_cb = CallbackHandle("delta")
+    main_cb = CallbackHandle("source_row", lambda _row: True)
+    results: list[Any] = []
+
+    def worker() -> None:
+        inject = partial(
+            ctypes.pythonapi.PyThreadState_SetAsyncExc,
+            ctypes.c_ulong(threading.get_ident()),
+            ctypes.py_object(StopWorker),
+        )
+        _in_c(inject, _row_call(worker_cb))
+
+    def call() -> str:
+        thread = threading.Thread(target=worker)
+        thread.start()
+        thread.join()
+        results.append(_row_call(main_cb)())  # not refused either
+        return "result"
+
+    assert call_c(call) == "result"
+    assert results == [True]
+    assert reports == ["StopWorker"]
+    worker_cb.close()
+    main_cb.close()
+
+
+def test_a_nested_call_raises_its_own_interrupt():
+    inner_cb = CallbackHandle("delta")
+    outcome: list[str] = []
+
+    def visitor(_row: Any) -> bool:
+        with pytest.raises(KeyboardInterrupt):
+            call_c(_in_c, SIGINT, _row_call(inner_cb))
+        outcome.append("raised inside")
+        return True
+
+    outer_cb = CallbackHandle("source_row", visitor)
+    row = _row_call(outer_cb)
+    assert call_c(_in_c, row, row) == [True, True]
+    assert outcome == ["raised inside"] * 2
+    inner_cb.close()
+    outer_cb.close()
+
+
+def test_a_nested_call_keeps_its_exceptions_from_the_outer_call(reports):
+    inner_cb = CallbackHandle("delta")
+    inner_row = _row_call(inner_cb)
+
+    def visitor(_row: Any) -> bool:
+        with pytest.raises(KeyboardInterrupt):
+            call_c(_in_c, SIGINT, inner_row, SIGTERM, inner_row)
+        return True
+
+    outer_cb = CallbackHandle("source_row", visitor)
+    row = _row_call(outer_cb)
+    assert call_c(_in_c, row, row) == [True, True]
+    assert reports == ["Handled"] * 2
+    inner_cb.close()
+    outer_cb.close()
+
+
+def test_a_replaced_error_is_noted():
+    """Also when the call is made while another exception is handled."""
+
+    def visitor(_row: Any) -> bool:
+        raise ValueError("user bug")
+
+    cb = CallbackHandle("source_row", visitor)
+    row = _row_call(cb)
+    with pytest.raises(KeyboardInterrupt) as caught:
+        try:
+            raise LookupError
+        except LookupError:
+            call_c(_in_c, row, SIGINT, row, stored=cb.take_error)
+    assert [note.split(": ", 1)[1] for note in caught.value.__notes__] == ["ValueError: user bug"]
+    cb.close()
+
+
+def test_an_exception_that_refuses_a_note_is_raised():
+    @dataclass(frozen=True)
+    class Frozen(Exception):
+        text: str
+
+    def visitor(_row: Any) -> bool:
+        raise ValueError("stored")
+
+    def after() -> None:
+        raise Frozen("after the last callback")
+
+    cb = CallbackHandle("source_row", visitor)
+    with pytest.raises(Frozen):
+        call_c(_in_c, _row_call(cb), after, stored=cb.take_error)
+    cb.close()
+
+
+def test_an_exception_raised_twice_is_not_noted_on_itself():
+    error = Handled()
+
+    def visitor(_row: Any) -> bool:
+        raise error
+
+    def after() -> None:
+        raise error
+
+    cb = CallbackHandle("source_row", visitor)
+    with pytest.raises(Handled) as caught:
+        call_c(_in_c, _row_call(cb), after, stored=cb.take_error)
+    assert not hasattr(caught.value, "__notes__")
+    cb.close()
+
+
+def test_a_hook_that_exits_does_not_change_the_result(monkeypatch):
+    """Python ignores it too when it calls the hook itself."""
+    fallback: list[Any] = []
+
+    def leave(_report: Any) -> None:
+        raise SystemExit(3)
+
+    monkeypatch.setattr(sys, "unraisablehook", leave)
+    monkeypatch.setattr(sys, "__unraisablehook__", fallback.append)
+    assert call_c(_drop) == "result"
+    assert len(fallback) == 1
+
+
+def test_each_report_is_examined_once(reports, monkeypatch):
+    """A visitor that leaves one report per row must not get slower."""
+    examined: list[Any] = []
+    real = escapes._callback_frame
+    monkeypatch.setattr(
+        escapes, "_callback_frame", lambda report: examined.append(report) or real(report)
+    )
+    during: list[int] = []
+
+    def visitor(_row: Any) -> bool:
+        _drop()
+        during.append(len(examined))
+        return True
+
+    cb = CallbackHandle("source_row", visitor)
+    call_c(_in_c, *[_row_call(cb)] * 5)
+    assert during == [0, 1, 2, 3, 4]
+    assert reports == ["RuntimeError"] * 5
+    cb.close()
+
+
+def test_interrupted_is_false_outside_a_call():
+    assert not interrupted()
+
+
+def test_events_of_an_interrupted_step_do_not_reach_the_next(monkeypatch):
+    with _easy() as session:
+        session.step()
+        real = CallbackHandle.drain
+
+        def drain(self: CallbackHandle) -> Any:
+            monkeypatch.setattr(CallbackHandle, "drain", real)
+            raise KeyboardInterrupt
+
+        session.insert("n", [8])
+        monkeypatch.setattr(CallbackHandle, "drain", drain)
+        with pytest.raises(KeyboardInterrupt):
+            session.step()
+        session.insert("n", [9])
+        assert session.step() == [("o", (9,), 1)]
+
+
+def test_a_step_that_fails_does_not_pass_its_events_on(monkeypatch):
+    real = LIB.wirelog_easy_step
+
+    def failing(handle: Any) -> int:
+        monkeypatch.setattr(LIB, "wirelog_easy_step", real)
+        real(handle)
+        return 1
+
+    with _easy() as session:
+        monkeypatch.setattr(LIB, "wirelog_easy_step", failing)
+        with pytest.raises(WirelogError):
+            session.step()
+        session.insert("n", [9])
+        assert session.step() == [("o", (9,), 1)]
+
+
+def test_a_stored_ctrl_c_wins_in_an_adapter_load(reports):
+    """As above, for the exception that an adapter callback records."""
+    cb = CallbackHandle("delta")
+    with io_adapter.capture_adapter_failure() as failure:
+        failure.record("first", ValueError())
+        failure.record("stop", KeyboardInterrupt())
+        failure.record("later", ValueError())
+        with pytest.raises(KeyboardInterrupt):
+            call_c(_in_c, SIGTERM, _row_call(cb), stored=failure.take_error)
+        failure.raise_if_set()  # nothing is left
+    cb.close()
+
+
+# --- locks an interrupt could leave held ----------------------------------
 
 
 def test_no_module_lock_is_taken():

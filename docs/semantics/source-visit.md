@@ -92,6 +92,8 @@ thread while the call is in progress.
   `complete=False`. Any other value, `None` included, continues.
 - An exception raised by the callback stops the visit and propagates
   from `source_visit` unchanged.
+- Ctrl-C during a visit is raised when the visit returns. See
+  [Signals and Ctrl-C](threading.md#signals-and-ctrl-c).
 
 ```python
 from pyrewire import EasySession, SourceVisitResult

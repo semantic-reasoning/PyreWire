@@ -12,8 +12,9 @@ The read callback must hand wirelog a malloc'd `int64_t *` buffer
 (wirelog calls `free` on it after consuming). PyreWire uses the
 shared `libc_malloc` helper so the allocator matches.
 
-No exception may leave a callback: ctypes would print it and return 0,
-the success code, and wirelog would go on without the rows.
+No exception may leave a callback: ctypes would report it and return an
+undefined value, which wirelog may take for success. A signal handler can
+still raise before a callback's `try` starts; `call_c` recovers that.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from ._core._libc import libc_free, libc_malloc
 from ._core.errors import WirelogIOError
+from ._core.escapes import c_callback, interrupted, more_urgent
 from ._core.lanes import check_int64
 from ._ffi import LIB
 from ._ffi import _io as _io_ffi  # noqa: F401  -- registers argtypes
@@ -157,9 +159,18 @@ class AdapterFailure:
         self._message = ""
 
     def record(self, message: str, error: BaseException) -> None:
-        """Keep `error`, and `message` as the text to raise it with."""
-        self._message = message
-        self._error = error
+        """Keep `error`, and `message` as the text to raise it with.
+
+        Does nothing when the error already kept is as urgent.
+        """
+        if more_urgent(self._error, error) is error:
+            self._message = message
+            self._error = error
+
+    def take_error(self) -> BaseException | None:
+        """Return the recorded exception, and forget it."""
+        error, self._error = self._error, None
+        return error
 
     def raise_if_set(self) -> None:
         """Raise the recorded failure, if any.
@@ -286,6 +297,7 @@ def _build_read_cfunc(py_instance: Any, scheme: str = "") -> Any:
     read_t = _read_field_cfunctype()
 
     @read_t  # type: ignore[untyped-decorator]
+    @c_callback
     def _read(
         ctx: Any,
         out_data: Any,
@@ -294,6 +306,8 @@ def _build_read_cfunc(py_instance: Any, scheme: str = "") -> Any:
     ) -> int:
         context = IOContext(ctx)
         try:
+            if interrupted():
+                return -1
             rows = py_instance.read(context)
             # Not `if not rows`: a NumPy array refuses to be a truth value.
             cells, nrows = _pack_rows(
@@ -321,15 +335,19 @@ def _build_validate_cfunc(py_instance: Any, scheme: str = "") -> Any:
     if user_validate is None:
 
         @validate_t  # type: ignore[untyped-decorator]
+        @c_callback
         def _noop(_ctx: Any, _errbuf: Any, _errbuf_len: Any, _user_data: Any) -> int:
             return 0
 
         return _noop
 
     @validate_t  # type: ignore[untyped-decorator]
+    @c_callback
     def _validate(ctx: Any, errbuf: Any, errbuf_len: Any, _user_data: Any) -> int:
         context = IOContext(ctx)
         try:
+            if interrupted():
+                return -1
             user_validate(context)
             return 0
         except BaseException as exc:

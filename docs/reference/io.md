@@ -50,7 +50,11 @@ failed load, close the `BatchProgram` and create a new one.
 
 `KeyboardInterrupt` and `SystemExit` are not wrapped, so Ctrl-C and `sys.exit()`
 during a read stop the program as usual. With `AsyncBatchProgram`, a
-`sys.exit()` in an adapter stops the event loop.
+`sys.exit()` in an adapter stops the event loop. Any other exception that a
+signal handler raises during a read, such as a `TimeoutError` from a `SIGALRM`
+handler, cannot be told apart from the adapter's own errors: it is in the
+`__cause__` chain of a `WirelogIOError`. Outside a read it is raised as it is. See
+[Signals and Ctrl-C](../semantics/threading.md#signals-and-ctrl-c).
 
 `read()` can run more than once for one program, for example when
 `load_input_files()` is called, so it must return the same rows each time. It
