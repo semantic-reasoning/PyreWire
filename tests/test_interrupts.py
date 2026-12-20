@@ -602,6 +602,58 @@ def test_a_stored_ctrl_c_wins_in_an_adapter_load(reports):
     cb.close()
 
 
+# --- windows in Python code around the call -------------------------------
+
+
+@pytest.mark.parametrize("after", [False, True])
+@pytest.mark.parametrize("run", ["step", "set_delta_callback"])
+def test_an_interrupted_registration_is_repeated(monkeypatch, run, after):
+    """Otherwise every later step() returns no rows."""
+    real = LIB.wirelog_easy_set_delta_cb
+
+    def interrupted(*args: Any) -> Any:
+        monkeypatch.setattr(LIB, "wirelog_easy_set_delta_cb", real)
+        if after:
+            real(*args)
+        raise KeyboardInterrupt
+
+    with _easy() as session:
+        monkeypatch.setattr(LIB, "wirelog_easy_set_delta_cb", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            session.step() if run == "step" else session.set_delta_callback(print)
+        assert len(session.step()) == 3
+
+
+@pytest.mark.parametrize("make", [_easy, _session])
+def test_an_interrupted_unregistration_is_complete(monkeypatch, make):
+    name = "wirelog_easy_set_delta_cb" if make is _easy else "wirelog_session_set_delta_cb"
+    real = getattr(LIB, name)
+
+    def interrupted(*args: Any) -> Any:
+        monkeypatch.setattr(LIB, name, real)
+        real(*args)
+        raise KeyboardInterrupt
+
+    with make() as session:
+        session.set_delta_callback(lambda *event: None)
+        monkeypatch.setattr(LIB, name, interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            session.set_delta_callback(None)
+        assert len(session.step()) == 3
+
+
+def test_a_handler_exception_is_not_taken_for_an_unknown_symbol(monkeypatch):
+    with EasySession(SRC.replace("int64", "symbol")) as session:
+        session.insert("n", ["a"])
+
+        def lookup(_id: int) -> str:
+            raise Handled
+
+        monkeypatch.setattr(session._intern, "lookup", lookup)
+        with pytest.raises(Handled):
+            session.step()
+
+
 # --- locks an interrupt could leave held ----------------------------------
 
 
