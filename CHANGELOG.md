@@ -75,8 +75,19 @@ wirelog floor and a validated wirelog ref (see
   executor had already been created. On a closed
   `EasySession`, interning a new string, also through `insert` or `remove`,
   raises `ExecError` instead of `WirelogInternError`. (#232)
+- On a `Session` whose `Program` was closed, `insert`, `remove`,
+  `insert_batch`, `remove_batch` and `preview_inline_facts` raise
+  `ExecError`. Before, the insert and remove calls accepted the rows, and
+  `preview_inline_facts` returned `[]`. (#237)
 
 ### Fixed
+- `Session` methods called after its `Program` was closed raise
+  `ExecError: Program is closed`. Before, they passed the freed program to
+  wirelog, which crashed the process in `source_count`, `source_key_exists`,
+  `step` or `snapshot`, or returned wrong results, such as `None` from
+  `lookup_symbol`. `close()` still works. Closing the program while another
+  thread is in a call on the session, or inside a `source_visit` callback,
+  is still not detected: close every `Session` before its `Program`. (#237)
 - Ctrl-C during `register_adapter` no longer leaves wirelog with a pointer to
   a freed adapter, which crashed the next program that used the scheme. After
   an interrupted `register_adapter` or `unregister_adapter`,

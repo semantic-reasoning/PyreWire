@@ -35,6 +35,12 @@ with EasySession(".decl name(s: symbol)\n") as s:
     # All 8 names interned exactly once each; no race.
 ```
 
+The lock belongs to the session. `Program.close()` does not take it, so
+close every `Session` before the `Program` it borrows. A session call
+made after the program was closed raises `ExecError`, but closing the
+program while another thread is inside a call on its session frees
+memory that call still uses.
+
 ## Opting out
 
 If you already manage your own mutual exclusion — or your workload

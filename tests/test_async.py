@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+from pyrewire._core.errors import ExecError
 from pyrewire.asyncio_session import (
     AsyncBatchProgram,
     AsyncEasySession,
@@ -91,6 +92,20 @@ def test_async_session_lifecycle():
         prog = Program.from_string(".decl edge(x: int32, y: int32)\n")
         async with AsyncSession(prog) as s:
             await s.insert("edge", [(1, 2), (3, 4)])
+
+    asyncio.run(run())
+
+
+def test_async_session_refuses_a_closed_program():
+    """The sync `Session` check reaches the caller, and the exit still works (#237)."""
+
+    async def run() -> None:
+        prog = Program.from_string(".decl n(a: int64)\n.decl o(a: int64)\no(X) :- n(X).\n")
+        async with AsyncSession(prog) as s:
+            await s.insert("n", [(1,)])
+            prog.close()
+            with pytest.raises(ExecError, match="^Program is closed$"):
+                await s.step()
 
     asyncio.run(run())
 

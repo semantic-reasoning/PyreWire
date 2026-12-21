@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import pytest
+
+from pyrewire._core.errors import ExecError
 from pyrewire._ffi._enums import BackendKind
 from pyrewire.program import Program
 from pyrewire.session import EasySession, Session
@@ -74,3 +77,13 @@ def test_session_preview_inline_facts_unknown_relation_returns_empty():
     prog = Program.from_string(".decl x(a: int32)\n")
     with Session(prog) as s:
         assert s.preview_inline_facts("does_not_exist") == []
+
+
+def test_session_preview_inline_facts_raises_after_the_program_is_closed():
+    """A closed program is not an unknown relation (#237)."""
+    prog = Program.from_string(".decl edge(x: int32, y: int32)\nedge(1, 2).\n")
+    s = Session(prog)
+    prog.close()
+    with pytest.raises(ExecError, match="^Program is closed$"):
+        s.preview_inline_facts("edge")
+    s.close()
