@@ -31,6 +31,7 @@ from pyrewire._core import _libc, callbacks, escapes
 from pyrewire._core.callbacks import CallbackHandle
 from pyrewire._core.errors import ExecError, WirelogIOError
 from pyrewire._core.escapes import call_c, interrupted
+from pyrewire._core.intern import InternTable
 from pyrewire._ffi import LIB
 from pyrewire._ffi._owned import OwnedHandle
 
@@ -729,6 +730,151 @@ def test_a_known_symbol_needs_no_lock():
         assert found == ["a", symbol]
 
 
+# The C function as a trace function: it marks SIGINT as received and runs no
+# bytecode, so the handler runs at the next place where Python checks.
+_interrupt_when_traced = ctypes.PYFUNCTYPE(
+    None, ctypes.py_object, ctypes.py_object, ctypes.py_object
+)(("PyErr_SetInterrupt", ctypes.pythonapi))
+
+
+def _signal_at(position: int, function: Callable[[], Any]) -> bool:
+    """Receive SIGINT at one bytecode of the package while `function` runs.
+
+    Unlike an exception from the trace function itself, the signal is handled
+    only where CPython checks for signals. Returns whether that bytecode exists.
+    """
+    package = str(Path(io_adapter.__file__).parent)
+    seen = 0
+
+    def untrace(frame: Any) -> None:
+        while frame is not None:
+            frame.f_trace = None
+            frame = frame.f_back
+        sys.settrace(before)
+
+    def handler(_signum: int, frame: Any) -> None:
+        untrace(frame)
+        raise KeyboardInterrupt
+
+    def trace(frame: Any, event: str, _arg: Any) -> Any:
+        nonlocal seen
+        if not frame.f_code.co_filename.startswith(package):
+            return None
+        frame.f_trace_opcodes = True
+        if event == "opcode":
+            seen += 1
+        if seen < position:
+            return trace
+        while frame is not None:
+            if frame.f_trace is not None:
+                frame.f_trace = _interrupt_when_traced
+            frame = frame.f_back
+        return _interrupt_when_traced
+
+    before = sys.gettrace()
+    signal.signal(signal.SIGINT, handler)
+    try:
+        sys.settrace(trace)
+        function()
+    except KeyboardInterrupt:
+        pass
+    finally:  # Python 3.12 can lose what the handler restored
+        sys.settrace(before)
+    return seen >= position
+
+
+def _free_for_another_thread(lock: Any) -> bool:
+    found: list[bool] = []
+
+    def probe() -> None:
+        found.append(lock.acquire(blocking=False))
+        if found[0]:
+            lock.release()
+
+    thread = threading.Thread(target=probe)
+    thread.start()
+    thread.join()
+    return found[0]
+
+
+LOCKED: dict[str, tuple[Callable[[], Any], Callable[[Any], Any]]] = {
+    "EasySession.insert": (lambda: EasySession(SRC), lambda s: s.insert("n", [1])),
+    "EasySession.close": (lambda: EasySession(SRC), lambda s: s.close()),
+    "Session.insert": (
+        lambda: Session(Program.from_string(SRC)),
+        lambda s: s.insert("n", [[1]]),
+    ),
+    "Session.close": (lambda: Session(Program.from_string(SRC)), lambda s: s.close()),
+    "InternTable.intern": (lambda: InternTable(lambda _: 7), lambda t: t.intern("a")),
+    "InternTable.remember": (lambda: InternTable(lambda _: 7), lambda t: t.remember(7, "a")),
+}
+
+
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("call", LOCKED)
+def test_an_interrupt_at_any_bytecode_leaves_the_lock_as_it_was(reports, call, nested):
+    """With a plain `RLock` this fails on 3.14 and 3.15 (#235).
+
+    Python 3.15 itself is fixed, but its fix does not work while bytecodes are
+    traced, as they are here.
+    """
+    make, use = LOCKED[call]
+    _signal_at(10**9, partial(use, make()))  # 3.12 traces no bytecode of the first run
+    position = 0
+    found = True
+    while found:
+        position += 1
+        obj = make()
+        lock = obj._lock
+        if nested:
+            lock.acquire()
+        found = _signal_at(position, partial(use, obj))
+        if nested:
+            assert not _free_for_another_thread(lock), f"released at bytecode {position}"
+            lock.release()
+        assert _free_for_another_thread(lock), f"left held at bytecode {position}"
+    assert position > 10
+
+
+@pytest.mark.parametrize("kind", ["EasySession", "Session"])
+def test_a_session_uses_the_rlock_that_a_tool_put_in_place(monkeypatch, kind):
+    """gevent, eventlet and profilers replace `threading.RLock`, also after the import.
+
+    Under gevent and eventlet the C lock would not keep two greenlets apart. A
+    profiler's lock can be a wrapper whose class cannot be subclassed.
+    """
+    calls: list[str] = []
+
+    class Wrapper:
+        def __init__(self, lock: Any) -> None:
+            self.lock = lock
+
+        def acquire(self, *args: Any, **kwargs: Any) -> bool:
+            calls.append("acquire")
+            return self.lock.acquire(*args, **kwargs)
+
+        def release(self) -> None:
+            calls.append("release")
+            self.lock.release()
+
+        __enter__ = acquire
+
+        def __exit__(self, *_exc: object) -> None:
+            self.release()
+
+    original = threading.RLock
+    monkeypatch.setattr(threading, "RLock", lambda: Wrapper(original()))
+    session = CLOSES[kind][0]()
+    monkeypatch.undo()
+    calls.clear()
+    with session._lock:
+        assert calls == ["acquire"]
+        assert not _free_for_another_thread(session._lock)
+    assert calls[-1] == "release"
+    session.close()
+    assert calls.count("acquire") == calls.count("release") + 1  # the probe's failed try
+
+
 # --- creating and freeing wirelog objects (#232, #234) ---------------------
 
 
@@ -924,7 +1070,7 @@ def test_a_second_close_waits_for_the_first(monkeypatch, kind):
 
 @pytest.mark.parametrize("kind", ["EasySession", "Session"])
 def test_a_closed_session_needs_no_lock(kind):
-    """Python 3.14 can leave the lock held, and `__del__` must not wait for it."""
+    """`__del__` must not wait for a lock that another thread holds."""
     session = CLOSES[kind][0]()
     session.close()
     with session._lock:
