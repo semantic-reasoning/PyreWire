@@ -4,7 +4,7 @@
 `EasySession` (#9) wraps `wirelog_easy_*`. `Session` (#21) wraps the
 advanced `wirelog_session_*` API: caller-owned program, backend
 selection, batched insert / remove, step, snapshot, delta callbacks,
-and an explicit program-borrow guarantee.
+and a reference that keeps the borrowed program from being collected.
 
 Delta-mode machinery (`step` / `deltas` / `set_delta_callback`) on
 `EasySession` is added in #10; query-mode `snapshot` lands in #11;
@@ -1327,8 +1327,14 @@ class Session(AbstractContextManager["Session"]):
     The advanced API differs from `EasySession` in four ways:
 
     1. **Caller-owned program.** Pass a `Program` you created (and own).
-       `Session` keeps a strong reference so the program stays alive
-       while the session is open.
+       The session borrows it: its reference keeps the program from being
+       garbage collected, but not from being closed. Close the session
+       before the program. After `program.close()`, methods that call
+       wirelog raise `ExecError("Program is closed")`, and `close()`
+       still works.
+       Closing the program while another thread is in a call on the
+       session, or inside a `source_visit` callback, is not detected and
+       frees memory the session still uses.
     2. **Backend selection.** Choose `BackendKind.DEFAULT` or
        `BackendKind.COLUMNAR` and a worker count at construction.
     3. **Batched insert / remove.** Pass a sequence of int64 rows in
@@ -1378,10 +1384,15 @@ class Session(AbstractContextManager["Session"]):
             self._owned.free()
             raise
 
-    @property
-    def _handle(self) -> SessionHandle:
+    def _check_usable(self) -> None:
         if self._closed:
             raise ExecError("session is closed")
+        if self._program._closed:  # wirelog would use the freed program
+            raise ExecError("Program is closed")
+
+    @property
+    def _handle(self) -> SessionHandle:
+        self._check_usable()
         return self._owned
 
     # --- intern ------------------------------------------------------------
@@ -1414,7 +1425,12 @@ class Session(AbstractContextManager["Session"]):
         calling this method.
 
         Returns an empty list if the relation is unknown to the program.
+
+        Raises:
+            ExecError: The program is closed.
         """
+        if self._program._closed:  # not an unknown relation
+            raise ExecError("Program is closed")
         try:
             return self._program.facts(relation, intern=self._intern)
         except ExecError:
@@ -1748,6 +1764,7 @@ class Session(AbstractContextManager["Session"]):
             if self._delta_cb is not None:
                 self._clear_delta_cb()
             return
+        self._check_usable()  # before the callback is touched
         if self._delta_cb is None or self._delta_cb.kind != "typed_delta":
             if self._delta_cb is not None:
                 self._clear_delta_cb()
@@ -1774,6 +1791,7 @@ class Session(AbstractContextManager["Session"]):
         _refuse_during_source_visit(self, "step_typed")
         self._require_typed_row_api("step_typed()")
         self._require_mode(_Mode.INCREMENTAL)
+        self._check_usable()  # before the callback is touched
         if self._delta_cb is None or self._delta_cb.kind != "typed_delta":
             if self._delta_cb is not None:
                 self._clear_delta_cb()
@@ -1905,6 +1923,7 @@ class Session(AbstractContextManager["Session"]):
         # "typed_delta" handle here would hand `OnTypedTupleFn` to
         # `wirelog_session_set_delta_cb`, which ctypes rejects with an
         # opaque ArgumentError after `user_fn` has already been clobbered.
+        self._check_usable()  # before the callback is touched
         if self._delta_cb is None or self._delta_cb.kind != "delta":
             if self._delta_cb is not None:
                 self._clear_delta_cb()
@@ -1925,6 +1944,7 @@ class Session(AbstractContextManager["Session"]):
         """
         _refuse_during_source_visit(self, "step")
         self._require_mode(_Mode.INCREMENTAL)
+        self._check_usable()  # before the callback is touched
         if self._delta_cb is None or self._delta_cb.kind != "delta":
             if self._delta_cb is not None:
                 self._clear_delta_cb()
@@ -2050,7 +2070,7 @@ class Session(AbstractContextManager["Session"]):
             SourceQueryBusyError: Called from inside a visit callback.
             SourceQueryError: Any other non-OK status.
             WirelogVersionError: libwirelog is older than 0.73.0.
-            ExecError: The session is closed.
+            ExecError: The session or its program is closed.
         """
         _refuse_during_source_visit(self, "source_visit")
         bound = _validate_max_rows(max_rows)
@@ -2153,7 +2173,7 @@ class Session(AbstractContextManager["Session"]):
                 neither an int nor a ``str``.
             ValueError: `row` is empty, or an int does not fit in int64.
             WirelogVersionError: libwirelog is older than 0.72.0.
-            ExecError: The session is closed.
+            ExecError: The session or its program is closed.
         """
         return _run_source_count(self, relation, row, max_rows, self._probe_lane)
 
@@ -2186,7 +2206,7 @@ class Session(AbstractContextManager["Session"]):
             TypeError: `key` is neither an int nor a ``str``.
             ValueError: An int `key` does not fit in int64.
             WirelogVersionError: libwirelog is older than 0.72.0.
-            ExecError: The session is closed.
+            ExecError: The session or its program is closed.
         """
         return _run_source_key_exists(
             self,
@@ -2217,7 +2237,7 @@ class Session(AbstractContextManager["Session"]):
             TypeError: `ncols` is not an int.
             ValueError: `ncols` is outside ``1 .. 2**32 - 1``.
             WirelogVersionError: libwirelog is older than 0.72.0.
-            ExecError: The session is closed.
+            ExecError: The session or its program is closed.
         """
         _run_source_validate(self, relation, ncols, lambda: self._declared_width(relation))
 
@@ -2241,7 +2261,7 @@ class Session(AbstractContextManager["Session"]):
             TypeError: `text` is not a ``str``.
             ValueError: `text` holds a NUL or cannot be encoded as UTF-8.
             WirelogVersionError: libwirelog is older than 0.72.0.
-            ExecError: The session is closed.
+            ExecError: The session or its program is closed.
         """
         return _run_lookup_symbol(self, text)
 
@@ -2270,7 +2290,8 @@ class Session(AbstractContextManager["Session"]):
 
     def close(self) -> None:
         """Destroy the session. The borrowed `Program` is NOT freed —
-        the caller still owns it."""
+        the caller still owns it. Safe to call after the program was
+        closed."""
         if self._freed:
             return
         _refuse_during_source_visit(self, "close")

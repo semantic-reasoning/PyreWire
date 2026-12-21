@@ -313,7 +313,8 @@ class AsyncEasySession(_AsyncProxyBase):
 
 class AsyncSession(_AsyncProxyBase):
     """Async proxy around the advanced `Session`. Pass an already-parsed
-    `Program`; the borrow guarantee applies just as in the sync class.
+    `Program`; it is borrowed as in the sync class, so close the proxy
+    before the program.
 
     Mirrors the host source calls `source_visit` (#217) and
     `source_rows` / `source_count` / `source_key_exists` /
