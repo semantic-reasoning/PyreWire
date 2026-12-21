@@ -81,6 +81,11 @@ wirelog floor and a validated wirelog ref (see
   `preview_inline_facts` returned `[]`. (#237)
 
 ### Fixed
+- Ctrl-C, or any other exception raised by a signal handler, no longer leaves
+  the internal lock of an `EasySession` or `Session` held. Before, every other
+  thread that used the session then waited forever. This happened on Python
+  3.14 (seen up to 3.14.10), because of a bug in CPython
+  (python/cpython#148874). (#235)
 - `Session` methods called after its `Program` was closed raise
   `ExecError: Program is closed`. Before, they passed the freed program to
   wirelog, which crashed the process in `source_count`, `source_key_exists`,

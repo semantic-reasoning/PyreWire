@@ -43,6 +43,7 @@ from ._core.errors import (
 from ._core.escapes import call_c
 from ._core.intern import InternTable
 from ._core.lanes import INT64_MAX, INT64_MIN, LaneInput, LaneValue, check_int64, encode_lane
+from ._core.locks import SignalSafeRLock
 from ._ffi import LIB
 from ._ffi import _advanced as _advanced_ffi  # noqa: F401  -- registers argtypes
 from ._ffi import _easy as _easy_ffi  # noqa: F401  -- registers argtypes
@@ -608,7 +609,7 @@ class EasySession(AbstractContextManager["EasySession"]):
         if not self._owned.value:
             raise ExecError("wirelog_easy_open_opts returned a NULL handle")
 
-        self._lock: threading.RLock | None = threading.RLock() if lock else None
+        self._lock: SignalSafeRLock | None = SignalSafeRLock() if lock else None
         self._closed: bool = False
         self._freed: bool = False
         self._mode: _Mode = _Mode.UNSET
@@ -1357,7 +1358,7 @@ class Session(AbstractContextManager["Session"]):
     ) -> None:
         self._program = program  # strong reference — program is borrowed
         self._owned = OwnedSession()
-        self._lock: threading.RLock | None = threading.RLock() if lock else None
+        self._lock: SignalSafeRLock | None = SignalSafeRLock() if lock else None
         self._closed: bool = False
         self._freed: bool = False
         self._mode: _Mode = _Mode.UNSET

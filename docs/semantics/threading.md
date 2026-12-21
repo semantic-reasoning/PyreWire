@@ -145,6 +145,11 @@ PyreWire raises that exception when the C call returns.
   `KeyboardInterrupt` or `SystemExit`, is raised before any other.
 - Calls on other threads, which includes the async proxies, are not
   interrupted.
+- The session's lock is released, so other threads can go on using the
+  session. The exception is a debugger, tracer, profiler or coverage tool
+  that runs Python code for each line or call: Ctrl-C can then still leave
+  the lock held. The same holds under gevent and eventlet, whose locks are
+  written in Python.
 
 What is left after an interrupted call:
 

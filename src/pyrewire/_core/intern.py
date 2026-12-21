@@ -17,10 +17,10 @@ seed the cache without touching wirelog.
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Callable
 
 from .errors import WirelogInternError
+from .locks import SignalSafeRLock
 
 
 class InternTable:
@@ -32,13 +32,13 @@ class InternTable:
         self._intern_fn = intern_fn
         self._forward: dict[str, int] = {}
         self._reverse: dict[int, str] = {}
-        self._lock = threading.RLock()
+        self._lock = SignalSafeRLock()
 
     def intern(self, value: str) -> int:
         """Return the id for `value`, calling wirelog at most once per
         distinct string. Raises `WirelogInternError` if the underlying
         intern call signals failure (return < 0)."""
-        # No lock for a known string: an interrupt could leave it held.
+        # No lock for a known string: one dict lookup is atomic.
         cached = self._forward.get(value)
         if cached is not None:
             return cached
@@ -56,7 +56,7 @@ class InternTable:
     def lookup(self, sym_id: int) -> str:
         """Reverse intern. Raises `WirelogInternError` if `sym_id` has
         not yet been seen via `intern()` or `remember()`."""
-        # No lock, as in `intern()`. One dict lookup is atomic.
+        # No lock, as in `intern()`.
         try:
             return self._reverse[int(sym_id)]
         except KeyError as exc:
