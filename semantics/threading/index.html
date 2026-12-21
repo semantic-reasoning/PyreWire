@@ -1098,6 +1098,11 @@ the lock, run one at a time, and never overlap inside wirelog.</p>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>        <span class="n">t</span><span class="o">.</span><span class="n">join</span><span class="p">()</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="c1"># All 8 names interned exactly once each; no race.</span>
 </code></pre></div>
+<p>The lock belongs to the session. <code>Program.close()</code> does not take it, so
+close every <code>Session</code> before the <code>Program</code> it borrows. A session call
+made after the program was closed raises <code>ExecError</code>, but closing the
+program while another thread is inside a call on its session frees
+memory that call still uses.</p>
 <h2 id="opting-out">Opting out<a class="headerlink" href="#opting-out" title="Permanent link">&para;</a></h2>
 <p>If you already manage your own mutual exclusion — or your workload
 is single-threaded and you want one less acquire / release per call
