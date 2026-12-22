@@ -1329,13 +1329,10 @@ class Session(AbstractContextManager["Session"]):
 
     1. **Caller-owned program.** Pass a `Program` you created (and own).
        The session borrows it: its reference keeps the program from being
-       garbage collected, but not from being closed. Close the session
-       before the program. After `program.close()`, methods that call
-       wirelog raise `ExecError("Program is closed")`, and `close()`
-       still works.
-       Closing the program while another thread is in a call on the
-       session, or inside a `source_visit` callback, is not detected and
-       frees memory the session still uses.
+       garbage collected, but not from being closed. After
+       `program.close()`, methods that call wirelog raise
+       `ExecError("Program is closed")`, and `close()` still works.
+       wirelog's program is freed after the session in any case.
     2. **Backend selection.** Choose `BackendKind.DEFAULT` or
        `BackendKind.COLUMNAR` and a worker count at construction.
     3. **Batched insert / remove.** Pass a sequence of int64 rows in
@@ -1370,8 +1367,13 @@ class Session(AbstractContextManager["Session"]):
         self._compounds: list[Compound] = []
         # Last, so that no interrupt can leave the constructor with a live session.
         try:
+            if program._closed:
+                raise ExecError("Program is closed")
+            handle = program._owned
+            if not handle.lend(self._owned):
+                raise ExecError("Program is closed")
             rc = LIB.wirelog_session_create(
-                program._handle,
+                handle,
                 ctypes.c_int(int(backend)),
                 ctypes.c_uint32(int(num_workers)),
                 ctypes.byref(self._owned),
@@ -2290,9 +2292,10 @@ class Session(AbstractContextManager["Session"]):
         return self._program
 
     def close(self) -> None:
-        """Destroy the session. The borrowed `Program` is NOT freed —
+        """Destroy the session. The borrowed `Program` is NOT closed —
         the caller still owns it. Safe to call after the program was
-        closed."""
+        closed, which frees wirelog's program if no other session or
+        executor still uses it."""
         if self._freed:
             return
         _refuse_during_source_visit(self, "close")

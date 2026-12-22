@@ -245,6 +245,12 @@ class Program:
     # --- lifecycle ----------------------------------------------------------
 
     def close(self) -> None:
+        """Free the program. Its methods raise `ExecError` from now on.
+
+        If a `Session` or the executor of a `BatchProgram` still uses it,
+        wirelog's program is freed when the last of them is closed or garbage
+        collected. Calls on them raise `ExecError` until then.
+        """
         self._closed = True  # first, so an interrupted close() refuses further calls
         self._owned.free()
 

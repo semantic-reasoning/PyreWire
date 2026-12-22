@@ -35,11 +35,11 @@ with EasySession(".decl name(s: symbol)\n") as s:
     # All 8 names interned exactly once each; no race.
 ```
 
-The lock belongs to the session. `Program.close()` does not take it, so
-close every `Session` before the `Program` it borrows. A session call
-made after the program was closed raises `ExecError`, but closing the
-program while another thread is inside a call on its session frees
-memory that call still uses.
+The lock belongs to the session. `Program.close()` does not take it.
+Closing a program while its sessions are open is still safe: wirelog's
+program stays allocated until the last session that uses it is closed.
+A session call made after the program was closed raises `ExecError`, and
+so may a call that another thread is in at that moment.
 
 ## Opting out
 
@@ -110,8 +110,9 @@ thread and holds the session lock for the whole visit:
 - With `lock=False`, calls from other threads during a visit raise
   `SourceQueryBusyError` as a best-effort check; a race on `close()` can
   still abort the process in C.
-- Closing a `Session`'s borrowed `Program` inside the callback is a
-  use-after-free.
+- Closing a `Session`'s borrowed `Program` inside the callback is safe:
+  the visit completes, later calls on the session raise `ExecError`, and
+  wirelog's program is freed when the session is closed.
 
 On `AsyncEasySession` and `AsyncSession`, the callback runs on the
 proxy's worker thread instead. A call on the same proxy from inside it

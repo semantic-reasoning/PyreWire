@@ -8,6 +8,16 @@ object.
 
 Free an owned object only with `free()`. Passing the handle to the C free
 function directly would free the object twice.
+
+wirelog requires a program to be freed after the sessions and executors that
+use it. Their owners therefore borrow the `OwnedProgram`, and the program is
+freed when it was dropped and the last borrower has freed its object. That
+holds whatever order `close()`, `__del__` or the garbage collector run in,
+as long as no two threads free the same borrower at once. A raise in the
+middle of the counting can leave the program allocated, never freed early.
+
+The counting relies on the GIL: between a check and the stores that depend on
+it there is no call, so no signal handler and no other thread runs in between.
 """
 
 from __future__ import annotations
@@ -22,6 +32,9 @@ class OwnedHandle(ctypes.c_void_p):
     """A pointer that is freed exactly once, by `free()` or by `__del__`."""
 
     _free_name: ClassVar[str]
+    # The program this object borrows. A class default, because ctypes makes
+    # the objects that a C function returns without calling `__init__`.
+    _needs: OwnedProgram | None = None
 
     @classmethod
     def adopt(cls, handle: ctypes.c_void_p) -> Self:
@@ -38,6 +51,9 @@ class OwnedHandle(ctypes.c_void_p):
         taken.value, self.value = self.value, None
         if taken:
             function(taken)
+        program = self._needs
+        if program is not None:  # after the C call, so the program outlives it
+            program._release(self)
 
     def __reduce_ex__(self, protocol: object) -> NoReturn:
         # ctypes would copy the address into a second owner.
@@ -51,7 +67,49 @@ class OwnedHandle(ctypes.c_void_p):
 
 
 class OwnedProgram(OwnedHandle):
+    """A program, freed after the last session or executor that borrows it."""
+
     _free_name = "wirelog_program_free"
+    _users = 0
+    _dropped = False
+
+    def lend(self, user: OwnedHandle) -> bool:
+        """Let `user` borrow the program until `user.free()`.
+
+        Args:
+            user: The owner of a session or executor that will use the program.
+
+        Returns:
+            False, and nothing is borrowed, when the program was dropped before.
+        """
+        self._add(user)
+        if self._dropped:  # checked after counting, so that it cannot be missed
+            self._release(user)
+            return False
+        return True
+
+    def _add(self, user: OwnedHandle) -> None:
+        # Count first: if anything stops this half way, the program leaks
+        # instead of being freed too early.
+        self._users += 1
+        user._needs = self
+
+    def _release(self, user: OwnedHandle) -> None:
+        if user._needs is not self:
+            return
+        user._needs = None  # first, for the same reason as in `_add()`
+        self._users -= 1
+        if not self._users and self._dropped:
+            OwnedHandle.free(self)
+
+    def free(self) -> None:
+        """Free the program, or let the last borrower free it.
+
+        Does nothing when it was freed before.
+        """
+        self._dropped = True
+        if not self._users:
+            OwnedHandle.free(self)
 
 
 class OwnedExecutor(OwnedHandle):
