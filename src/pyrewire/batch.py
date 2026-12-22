@@ -6,7 +6,8 @@ wirelog program from Python. It owns a `Program`, an executor, and the
 optimizer step, and produces a `Result` from `evaluate()`.
 
 Lifetime ordering is enforced by the wrapping classes: the executor is
-freed before the program, the result before the executor.
+freed before the program, also when the `Program` is closed or garbage
+collected first, and the result before the executor.
 
 Result rows are extracted by writing the relation to a temporary CSV via
 `wirelog_result_write_csv` and re-parsing it with the stdlib `csv`
@@ -82,20 +83,32 @@ class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
     def _ensure_executor(self) -> None:
         if self._executor.value:
             return
+        if self._program._closed:
+            raise ExecError("Program is closed")
+        program = self._program._owned
+        # An empty owner borrows the program during the call, so that another
+        # thread that closes it does not free it under wirelog. It is local:
+        # if a signal handler raises before the new executor borrows the
+        # program, `close()` cannot end this borrow, and the frames of the
+        # traceback free the executor before this one.
+        guard = OwnedExecutor()
+        if not program.lend(guard):
+            raise ExecError("Program is closed")
         rc = ctypes.c_int(0)
         # Creating the executor loads every `.input` relation.
         with capture_adapter_failure() as failure:
-            # Stored at once, so that close() frees it before the program.
-            self._executor = call_c(
+            created = call_c(
                 LIB.wirelog_executor_create,
-                self._program._handle,
+                program,
                 ctypes.byref(rc),
                 undo=OwnedExecutor.free,
                 stored=failure.take_error,
             )
-        if not self._executor:
+        if not created:
             failure.raise_if_set()
             _raise_exec(rc.value)
+        self._executor = created
+        guard.free()  # frees nothing, and ends its borrow
 
     def load_facts_from_csv(self, relation: str, csv_path: str | Path) -> None:
         """Load EDB rows for `relation` from a CSV file (batch-only)."""

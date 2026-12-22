@@ -81,6 +81,15 @@ wirelog floor and a validated wirelog ref (see
   `preview_inline_facts` returned `[]`. (#237)
 
 ### Fixed
+- wirelog's program is freed after every `Session` and `BatchProgram`
+  executor that uses it, as wirelog requires. Before, a `Session` or
+  `BatchProgram` that was garbage collected without `close()` could free the
+  program first: in a reference cycle, or on Python 3.11 to 3.13 when Ctrl-C
+  arrived as it was collected. Closing a `Program` while a session or
+  executor still uses it now frees wirelog's program when the last of them
+  is closed; their calls raise `ExecError` until then. Closing the program
+  from another thread during a session call, or inside a `source_visit`
+  callback, no longer frees memory that the call uses. (#238)
 - Ctrl-C, or any other exception raised by a signal handler, no longer leaves
   the internal lock of an `EasySession` or `Session` held. Before, every other
   thread that used the session then waited forever. This happened on Python
@@ -90,9 +99,7 @@ wirelog floor and a validated wirelog ref (see
   `ExecError: Program is closed`. Before, they passed the freed program to
   wirelog, which crashed the process in `source_count`, `source_key_exists`,
   `step` or `snapshot`, or returned wrong results, such as `None` from
-  `lookup_symbol`. `close()` still works. Closing the program while another
-  thread is in a call on the session, or inside a `source_visit` callback,
-  is still not detected: close every `Session` before its `Program`. (#237)
+  `lookup_symbol`. `close()` still works. (#237)
 - Ctrl-C during `register_adapter` no longer leaves wirelog with a pointer to
   a freed adapter, which crashed the next program that used the scheme. After
   an interrupted `register_adapter` or `unregister_adapter`,

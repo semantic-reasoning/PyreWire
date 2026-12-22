@@ -18,10 +18,24 @@ The high-level `BatchProgram` (#17) and `Result` (#18) build on top.
 from __future__ import annotations
 
 import ctypes
+from typing import Any
 
 from . import LIB
-from ._owned import OwnedExecutor, OwnedResult
+from ._owned import OwnedExecutor, OwnedProgram, OwnedResult
 from ._types import ExecutorHandle, ProgramHandle, ResultHandle
+
+
+def _borrow_program(result: Any, _function: Any, args: tuple[Any, ...]) -> Any:
+    """Let the new executor borrow its program before ctypes returns it.
+
+    If a signal handler raises later, the executor is still freed before the
+    program. The caller keeps the program alive during the call by lending it
+    to another owner first, so it is not refused here.
+    """
+    program = args[0]
+    if result and isinstance(program, OwnedProgram):
+        program._add(result)
+    return result
 
 
 def _register() -> None:
@@ -29,6 +43,7 @@ def _register() -> None:
 
     LIB.wirelog_executor_create.restype = OwnedExecutor
     LIB.wirelog_executor_create.argtypes = [ProgramHandle, err]
+    LIB.wirelog_executor_create.errcheck = _borrow_program
 
     LIB.wirelog_executor_free.restype = None
     LIB.wirelog_executor_free.argtypes = [ExecutorHandle]

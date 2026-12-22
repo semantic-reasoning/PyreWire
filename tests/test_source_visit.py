@@ -510,6 +510,36 @@ def test_session_int_rows(adv):
     assert Counter(adv.source_rows("num", max_rows=BIG)) == Counter({(1, 2): 2, (3, 4): 1})
 
 
+def test_closing_the_program_inside_a_visit_frees_it_after_the_session(monkeypatch):
+    """wirelog's program stays allocated while the session uses it (#238)."""
+    freed: list[str] = []
+    for name in ("wirelog_session_destroy", "wirelog_program_free"):
+        real = getattr(LIB, name)
+
+        def free(handle, real=real, name=name):
+            if handle.value:
+                freed.append(name)
+            real(handle)
+
+        monkeypatch.setattr(LIB, name, free)
+    program = Program.from_string(ADV_SRC)
+    session = Session(program)
+    session.insert("num", [[1, 2], [3, 4]])
+    seen = []
+
+    def visit(row):
+        program.close()
+        seen.append(row)
+
+    session.source_visit("num", visit, max_rows=BIG)
+    assert sorted(seen) == [(1, 2), (3, 4)]
+    assert freed == []
+    with pytest.raises(ExecError, match="Program is closed"):
+        session.step()
+    session.close()
+    assert freed == ["wirelog_session_destroy", "wirelog_program_free"]
+
+
 def test_session_host_rows_only(adv):
     adv.insert("num", [[1, 2]])
     adv.insert("out", [[9, 9]])

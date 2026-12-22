@@ -17,6 +17,7 @@ import pickle
 import signal
 import sys
 import threading
+import weakref
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from functools import partial
@@ -33,7 +34,7 @@ from pyrewire._core.errors import ExecError, WirelogIOError
 from pyrewire._core.escapes import call_c, interrupted
 from pyrewire._core.intern import InternTable
 from pyrewire._ffi import LIB
-from pyrewire._ffi._owned import OwnedHandle
+from pyrewire._ffi._owned import OwnedHandle, OwnedSession
 
 _set_interrupt = ctypes.pythonapi.PyErr_SetInterruptEx
 _set_interrupt.argtypes = [ctypes.c_int]
@@ -1242,3 +1243,241 @@ def test_a_refused_adapter_is_dropped_even_if_wirelog_cannot_find_it(monkeypatch
         io_adapter.register_adapter(name)(_Rows)
     assert name not in io_adapter.registered_schemes()
     assert _kept() == []
+
+
+# --- freeing a program after the objects that borrow it (#238) -------------
+
+USER_FREES = ("wirelog_session_destroy", "wirelog_executor_free")
+
+
+@pytest.fixture
+def free_order(monkeypatch) -> list[str]:
+    """The wirelog free functions that the next calls run, in order."""
+    names: list[str] = []
+    for name in (*USER_FREES, "wirelog_program_free"):
+        real = getattr(LIB, name)
+
+        def record_free(handle: Any, real: Any = real, name: str = name) -> None:
+            if handle.value:
+                names.append(name)
+            real(handle)
+
+        monkeypatch.setattr(LIB, name, record_free)
+    return names
+
+
+def _program_last(names: list[str]) -> bool:
+    """Whether no session or executor was freed after the program."""
+    return "wirelog_program_free" not in names[:-1]
+
+
+# make an object that borrows its program, the function that frees the object
+BORROWERS: dict[str, tuple[Callable[[], Any], str]] = {
+    "Session": (lambda: Session(Program.from_string(SRC)), "wirelog_session_destroy"),
+    "BatchProgram": (_loaded, "wirelog_executor_free"),
+}
+
+
+def _owners(obj: Any) -> list[weakref.ref[Any]]:
+    user = obj._owned if isinstance(obj, Session) else obj._executor
+    return [weakref.ref(user), weakref.ref(obj._program._owned)]
+
+
+def _interrupt_at(position: int, function: Callable[[], Any]) -> tuple[bool, bool]:
+    """`_signal_at`, also when the signal is still pending as `function` ends.
+
+    Returns whether the bytecode exists, and whether the signal may have left
+    the program allocated. That is so when `record_free` took it: it is Python
+    code, so it then never calls the C function. And when the owners in
+    `_owned.py` took it: they leak rather than free in the wrong order, and
+    the garbage collector runs each finalizer only once.
+    """
+    package = str(Path(io_adapter.__file__).parent)
+    install = signal.signal
+    places: list[str] = []
+
+    def install_noting_place(number: int, handler: Any) -> Any:
+        def noting_place(signum: int, frame: Any) -> None:
+            # Skip the frames of tracers, such as `_signal_at` or coverage.
+            place = frame
+            while place is not None and not (
+                place.f_code.co_filename.startswith(package)
+                or place.f_code.co_name == "record_free"
+            ):
+                place = place.f_back
+            if place is not None:
+                places.append(f"{Path(place.f_code.co_filename).name}:{place.f_code.co_name}")
+            handler(signum, frame)
+
+        return install(number, noting_place)
+
+    signal.signal = install_noting_place  # type: ignore[assignment]
+    try:
+        found = _signal_at(position, function)
+    except KeyboardInterrupt:
+        found = True
+    finally:
+        signal.signal = install
+    return found, any(p.startswith("_owned.py:") or p.endswith(":record_free") for p in places)
+
+
+@pytest.mark.parametrize("program_first", [True, False])
+@pytest.mark.parametrize("kind", BORROWERS)
+def test_the_program_is_freed_last_in_any_finalizer_order(free_order, kind, program_first):
+    """The garbage collector finalizes a reference cycle in any order."""
+    make, user = BORROWERS[kind]
+    obj = make()
+    first, second = (obj.program, obj) if program_first else (obj, obj.program)
+    first.__del__()
+    second.__del__()
+    assert free_order == [user, "wirelog_program_free"]
+
+
+@pytest.mark.parametrize("kind", BORROWERS)
+def test_a_cycle_frees_the_program_last(free_order, kind):
+    make, user = BORROWERS[kind]
+    obj = make()
+    obj.me = obj.program.me = obj
+    del obj
+    gc.collect()
+    assert free_order == [user, "wirelog_program_free"]
+
+
+@pytest.mark.parametrize("kind", BORROWERS)
+def test_an_interrupted_del_frees_the_program_last(reports, free_order, kind):
+    make, user = BORROWERS[kind]
+    refs = [make()]
+    _in_c(SIGINT, refs.clear)
+    gc.collect()
+    assert reports == ["KeyboardInterrupt"]
+    assert free_order == [user, "wirelog_program_free"]
+
+
+@pytest.mark.parametrize("kind", BORROWERS)
+def test_a_program_closed_first_is_freed_with_its_last_user(free_order, kind):
+    make, user = BORROWERS[kind]
+    obj = make()
+    obj.program.close()
+    assert free_order == []
+    with pytest.raises(ExecError, match="Program is closed"):
+        CLOSES[kind][2](obj)
+    obj.close()
+    assert free_order == [user, "wirelog_program_free"]
+
+
+def test_a_closed_program_lends_to_no_one():
+    program = Program.from_string(SRC)
+    owner = program._owned
+    program.close()
+    with pytest.raises(ExecError, match="Program is closed"):
+        Session(program)
+    assert not owner.lend(OwnedSession())
+    assert owner._users == 0
+
+
+@pytest.mark.parametrize("kind", BORROWERS)
+def test_the_program_is_freed_last_when_creation_is_interrupted(reports, free_order, kind):
+    """Also when the object is closed while the traceback still holds a local."""
+    _interrupt_at(10**9, Program.from_string(SRC).close)  # 3.12 traces no bytecode of a first run
+    position = 0
+    found = True
+    while found:
+        position += 1
+        free_order.clear()
+        program = Program.from_string(SRC)
+        made: list[Any] = []
+
+        def create() -> None:
+            try:
+                if kind == "Session":
+                    made.append(Session(program))
+                else:
+                    made.append(BatchProgram(program))
+                    made[0].load_all_facts()
+            finally:
+                for obj in made:
+                    obj.close()
+                program.close()
+
+        found, may_leak = _interrupt_at(position, create)
+        owner = weakref.ref(program._owned)
+        del program, made
+        gc.collect()
+        assert _program_last(free_order), f"{free_order} at bytecode {position}"
+        assert may_leak or "wirelog_program_free" in free_order, f"at bytecode {position}"
+        # A tracer such as coverage can keep a frame, and the owner, alive.
+        assert getattr(owner(), "value", None) is None, f"not freed at bytecode {position}"
+    assert position > 10
+
+
+@pytest.mark.parametrize("closed_first", [False, True])
+@pytest.mark.parametrize("kind", BORROWERS)
+def test_the_program_is_freed_last_when_del_is_interrupted(reports, free_order, kind, closed_first):
+    make, _user = BORROWERS[kind]
+    _interrupt_at(10**9, Program.from_string(SRC).close)
+    position = 0
+    found = True
+    while found:
+        position += 1
+        free_order.clear()
+        refs = [make()]
+        owners = _owners(refs[0])
+        if closed_first:
+            refs[0].program.close()
+        found, may_leak = _interrupt_at(position, refs.clear)
+        gc.collect()
+        assert _program_last(free_order), f"{free_order} at bytecode {position}"
+        assert may_leak or free_order[-1:] == ["wirelog_program_free"], position
+        assert not [o for o in owners if o() is not None], f"left alive at bytecode {position}"
+    assert position > 10
+
+
+@pytest.mark.parametrize("kind", BORROWERS)
+def test_the_program_is_freed_last_when_a_cycle_is_interrupted(reports, free_order, kind):
+    make, _user = BORROWERS[kind]
+    _interrupt_at(10**9, Program.from_string(SRC).close)
+    position = 0
+    found = True
+    while found:
+        position += 1
+        free_order.clear()
+        obj = make()
+        owners = _owners(obj)
+        obj.me = obj.program.me = obj
+        del obj
+        found, may_leak = _interrupt_at(position, gc.collect)
+        gc.collect()
+        assert _program_last(free_order), f"{free_order} at bytecode {position}"
+        assert may_leak or free_order[-1:] == ["wirelog_program_free"], position
+        assert not [o for o in owners if o() is not None], f"left alive at bytecode {position}"
+    assert position > 10
+
+
+def test_closing_the_program_races_creating_a_session(free_order):
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        for _ in range(200):
+            program = Program.from_string(SRC)
+            made: list[Any] = []
+            start = threading.Barrier(2)
+
+            def create() -> None:
+                start.wait()
+                try:
+                    made.append(Session(program))
+                except ExecError:
+                    pass
+
+            thread = threading.Thread(target=create)
+            thread.start()
+            start.wait()
+            program.close()
+            thread.join()
+            for session in made:
+                session.close()
+            assert program._owned.value is None and program._owned._users == 0
+            assert _program_last(free_order), free_order
+            free_order.clear()
+    finally:
+        sys.setswitchinterval(interval)

@@ -150,7 +150,8 @@ See also [Threading](threading.md).
   `SourceQueryBusyError`. This check is best effort: there is no lock,
   so a race on `close()` can still reach the C library.
 - `Session` borrows its `Program`. Closing that program from inside the
-  callback frees memory the session still uses; do not do it.
+  callback is safe: the visit completes, later calls on the session raise
+  `ExecError`, and wirelog's program is freed when the session is closed.
 
 ## Async sessions
 
