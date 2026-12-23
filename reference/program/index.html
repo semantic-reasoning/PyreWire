@@ -913,6 +913,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#pyrewire.program.Program.close" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        close
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1361,7 +1372,13 @@
 <span class="normal"><a href="#pyrewire.program.Program--source--__codelineno-0-262">262</a></span>
 <span class="normal"><a href="#pyrewire.program.Program--source--__codelineno-0-263">263</a></span>
 <span class="normal"><a href="#pyrewire.program.Program--source--__codelineno-0-264">264</a></span>
-<span class="normal"><a href="#pyrewire.program.Program--source--__codelineno-0-265">265</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire.program.Program--source--__codelineno-0-60" name="pyrewire.program.Program--source--__codelineno-0-60"></a><span class="k">class</span><span class="w"> </span><span class="nc">Program</span><span class="p">:</span>
+<span class="normal"><a href="#pyrewire.program.Program--source--__codelineno-0-265">265</a></span>
+<span class="normal"><a href="#pyrewire.program.Program--source--__codelineno-0-266">266</a></span>
+<span class="normal"><a href="#pyrewire.program.Program--source--__codelineno-0-267">267</a></span>
+<span class="normal"><a href="#pyrewire.program.Program--source--__codelineno-0-268">268</a></span>
+<span class="normal"><a href="#pyrewire.program.Program--source--__codelineno-0-269">269</a></span>
+<span class="normal"><a href="#pyrewire.program.Program--source--__codelineno-0-270">270</a></span>
+<span class="normal"><a href="#pyrewire.program.Program--source--__codelineno-0-271">271</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire.program.Program--source--__codelineno-0-60" name="pyrewire.program.Program--source--__codelineno-0-60"></a><span class="k">class</span><span class="w"> </span><span class="nc">Program</span><span class="p">:</span>
 <a id="pyrewire.program.Program--source--__codelineno-0-61" name="pyrewire.program.Program--source--__codelineno-0-61"></a><span class="w">    </span><span class="sd">"""Owns a parsed wirelog program. Use as a context manager."""</span>
 <a id="pyrewire.program.Program--source--__codelineno-0-62" name="pyrewire.program.Program--source--__codelineno-0-62"></a>
 <a id="pyrewire.program.Program--source--__codelineno-0-63" name="pyrewire.program.Program--source--__codelineno-0-63"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">handle</span><span class="p">:</span> <span class="n">ProgramHandle</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -1549,24 +1566,30 @@
 <a id="pyrewire.program.Program--source--__codelineno-0-245" name="pyrewire.program.Program--source--__codelineno-0-245"></a>    <span class="c1"># --- lifecycle ----------------------------------------------------------</span>
 <a id="pyrewire.program.Program--source--__codelineno-0-246" name="pyrewire.program.Program--source--__codelineno-0-246"></a>
 <a id="pyrewire.program.Program--source--__codelineno-0-247" name="pyrewire.program.Program--source--__codelineno-0-247"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="pyrewire.program.Program--source--__codelineno-0-248" name="pyrewire.program.Program--source--__codelineno-0-248"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span> <span class="o">=</span> <span class="kc">True</span>  <span class="c1"># first, so an interrupted close() refuses further calls</span>
-<a id="pyrewire.program.Program--source--__codelineno-0-249" name="pyrewire.program.Program--source--__codelineno-0-249"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_owned</span><span class="o">.</span><span class="n">free</span><span class="p">()</span>
-<a id="pyrewire.program.Program--source--__codelineno-0-250" name="pyrewire.program.Program--source--__codelineno-0-250"></a>
-<a id="pyrewire.program.Program--source--__codelineno-0-251" name="pyrewire.program.Program--source--__codelineno-0-251"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__enter__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Program</span><span class="p">:</span>
-<a id="pyrewire.program.Program--source--__codelineno-0-252" name="pyrewire.program.Program--source--__codelineno-0-252"></a>        <span class="k">return</span> <span class="bp">self</span>
-<a id="pyrewire.program.Program--source--__codelineno-0-253" name="pyrewire.program.Program--source--__codelineno-0-253"></a>
-<a id="pyrewire.program.Program--source--__codelineno-0-254" name="pyrewire.program.Program--source--__codelineno-0-254"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__exit__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">exc</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="pyrewire.program.Program--source--__codelineno-0-255" name="pyrewire.program.Program--source--__codelineno-0-255"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-248" name="pyrewire.program.Program--source--__codelineno-0-248"></a><span class="w">        </span><span class="sd">"""Free the program. Its methods raise `ExecError` from now on.</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-249" name="pyrewire.program.Program--source--__codelineno-0-249"></a>
+<a id="pyrewire.program.Program--source--__codelineno-0-250" name="pyrewire.program.Program--source--__codelineno-0-250"></a><span class="sd">        If a `Session` or the executor of a `BatchProgram` still uses it,</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-251" name="pyrewire.program.Program--source--__codelineno-0-251"></a><span class="sd">        wirelog's program is freed when the last of them is closed or garbage</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-252" name="pyrewire.program.Program--source--__codelineno-0-252"></a><span class="sd">        collected. Calls on them raise `ExecError` until then.</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-253" name="pyrewire.program.Program--source--__codelineno-0-253"></a><span class="sd">        """</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-254" name="pyrewire.program.Program--source--__codelineno-0-254"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span> <span class="o">=</span> <span class="kc">True</span>  <span class="c1"># first, so an interrupted close() refuses further calls</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-255" name="pyrewire.program.Program--source--__codelineno-0-255"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_owned</span><span class="o">.</span><span class="n">free</span><span class="p">()</span>
 <a id="pyrewire.program.Program--source--__codelineno-0-256" name="pyrewire.program.Program--source--__codelineno-0-256"></a>
-<a id="pyrewire.program.Program--source--__codelineno-0-257" name="pyrewire.program.Program--source--__codelineno-0-257"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__del__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="pyrewire.program.Program--source--__codelineno-0-258" name="pyrewire.program.Program--source--__codelineno-0-258"></a>        <span class="k">try</span><span class="p">:</span>
-<a id="pyrewire.program.Program--source--__codelineno-0-259" name="pyrewire.program.Program--source--__codelineno-0-259"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
-<a id="pyrewire.program.Program--source--__codelineno-0-260" name="pyrewire.program.Program--source--__codelineno-0-260"></a>        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
-<a id="pyrewire.program.Program--source--__codelineno-0-261" name="pyrewire.program.Program--source--__codelineno-0-261"></a>            <span class="k">pass</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-257" name="pyrewire.program.Program--source--__codelineno-0-257"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__enter__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Program</span><span class="p">:</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-258" name="pyrewire.program.Program--source--__codelineno-0-258"></a>        <span class="k">return</span> <span class="bp">self</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-259" name="pyrewire.program.Program--source--__codelineno-0-259"></a>
+<a id="pyrewire.program.Program--source--__codelineno-0-260" name="pyrewire.program.Program--source--__codelineno-0-260"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__exit__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">exc</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-261" name="pyrewire.program.Program--source--__codelineno-0-261"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
 <a id="pyrewire.program.Program--source--__codelineno-0-262" name="pyrewire.program.Program--source--__codelineno-0-262"></a>
-<a id="pyrewire.program.Program--source--__codelineno-0-263" name="pyrewire.program.Program--source--__codelineno-0-263"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__repr__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<a id="pyrewire.program.Program--source--__codelineno-0-264" name="pyrewire.program.Program--source--__codelineno-0-264"></a>        <span class="n">rc</span> <span class="o">=</span> <span class="s2">"&lt;closed&gt;"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span> <span class="k">else</span> <span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">rule_count</span><span class="p">())</span>
-<a id="pyrewire.program.Program--source--__codelineno-0-265" name="pyrewire.program.Program--source--__codelineno-0-265"></a>        <span class="k">return</span> <span class="sa">f</span><span class="s2">"Program(rule_count=</span><span class="si">{</span><span class="n">rc</span><span class="si">}</span><span class="s2">)"</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-263" name="pyrewire.program.Program--source--__codelineno-0-263"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__del__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-264" name="pyrewire.program.Program--source--__codelineno-0-264"></a>        <span class="k">try</span><span class="p">:</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-265" name="pyrewire.program.Program--source--__codelineno-0-265"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-266" name="pyrewire.program.Program--source--__codelineno-0-266"></a>        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-267" name="pyrewire.program.Program--source--__codelineno-0-267"></a>            <span class="k">pass</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-268" name="pyrewire.program.Program--source--__codelineno-0-268"></a>
+<a id="pyrewire.program.Program--source--__codelineno-0-269" name="pyrewire.program.Program--source--__codelineno-0-269"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__repr__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-270" name="pyrewire.program.Program--source--__codelineno-0-270"></a>        <span class="n">rc</span> <span class="o">=</span> <span class="s2">"&lt;closed&gt;"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span> <span class="k">else</span> <span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">rule_count</span><span class="p">())</span>
+<a id="pyrewire.program.Program--source--__codelineno-0-271" name="pyrewire.program.Program--source--__codelineno-0-271"></a>        <span class="k">return</span> <span class="sa">f</span><span class="s2">"Program(rule_count=</span><span class="si">{</span><span class="n">rc</span><span class="si">}</span><span class="s2">)"</span>
 </code></pre></div></td></tr></table></div>
               </details>
 
@@ -2028,6 +2051,50 @@ through <code>intern</code> if supplied (otherwise returned as raw ids).</p>
 <a id="pyrewire.program.Program.facts--source--__codelineno-0-241" name="pyrewire.program.Program.facts--source--__codelineno-0-241"></a>                <span class="n">decoded</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">raw</span><span class="p">))</span>
 <a id="pyrewire.program.Program.facts--source--__codelineno-0-242" name="pyrewire.program.Program.facts--source--__codelineno-0-242"></a>        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">decoded</span><span class="p">))</span>
 <a id="pyrewire.program.Program.facts--source--__codelineno-0-243" name="pyrewire.program.Program.facts--source--__codelineno-0-243"></a>    <span class="k">return</span> <span class="n">out</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="pyrewire.program.Program.close" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">close</span>
+
+
+<a href="#pyrewire.program.Program.close" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">close</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Free the program. Its methods raise <code>ExecError</code> from now on.</p>
+<p>If a <code>Session</code> or the executor of a <code>BatchProgram</code> still uses it,
+wirelog's program is freed when the last of them is closed or garbage
+collected. Calls on them raise <code>ExecError</code> until then.</p>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/pyrewire/program.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyrewire.program.Program.close--source--__codelineno-0-247">247</a></span>
+<span class="normal"><a href="#pyrewire.program.Program.close--source--__codelineno-0-248">248</a></span>
+<span class="normal"><a href="#pyrewire.program.Program.close--source--__codelineno-0-249">249</a></span>
+<span class="normal"><a href="#pyrewire.program.Program.close--source--__codelineno-0-250">250</a></span>
+<span class="normal"><a href="#pyrewire.program.Program.close--source--__codelineno-0-251">251</a></span>
+<span class="normal"><a href="#pyrewire.program.Program.close--source--__codelineno-0-252">252</a></span>
+<span class="normal"><a href="#pyrewire.program.Program.close--source--__codelineno-0-253">253</a></span>
+<span class="normal"><a href="#pyrewire.program.Program.close--source--__codelineno-0-254">254</a></span>
+<span class="normal"><a href="#pyrewire.program.Program.close--source--__codelineno-0-255">255</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire.program.Program.close--source--__codelineno-0-247" name="pyrewire.program.Program.close--source--__codelineno-0-247"></a><span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyrewire.program.Program.close--source--__codelineno-0-248" name="pyrewire.program.Program.close--source--__codelineno-0-248"></a><span class="w">    </span><span class="sd">"""Free the program. Its methods raise `ExecError` from now on.</span>
+<a id="pyrewire.program.Program.close--source--__codelineno-0-249" name="pyrewire.program.Program.close--source--__codelineno-0-249"></a>
+<a id="pyrewire.program.Program.close--source--__codelineno-0-250" name="pyrewire.program.Program.close--source--__codelineno-0-250"></a><span class="sd">    If a `Session` or the executor of a `BatchProgram` still uses it,</span>
+<a id="pyrewire.program.Program.close--source--__codelineno-0-251" name="pyrewire.program.Program.close--source--__codelineno-0-251"></a><span class="sd">    wirelog's program is freed when the last of them is closed or garbage</span>
+<a id="pyrewire.program.Program.close--source--__codelineno-0-252" name="pyrewire.program.Program.close--source--__codelineno-0-252"></a><span class="sd">    collected. Calls on them raise `ExecError` until then.</span>
+<a id="pyrewire.program.Program.close--source--__codelineno-0-253" name="pyrewire.program.Program.close--source--__codelineno-0-253"></a><span class="sd">    """</span>
+<a id="pyrewire.program.Program.close--source--__codelineno-0-254" name="pyrewire.program.Program.close--source--__codelineno-0-254"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span> <span class="o">=</span> <span class="kc">True</span>  <span class="c1"># first, so an interrupted close() refuses further calls</span>
+<a id="pyrewire.program.Program.close--source--__codelineno-0-255" name="pyrewire.program.Program.close--source--__codelineno-0-255"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_owned</span><span class="o">.</span><span class="n">free</span><span class="p">()</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

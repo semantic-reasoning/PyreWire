@@ -1098,11 +1098,11 @@ the lock, run one at a time, and never overlap inside wirelog.</p>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>        <span class="n">t</span><span class="o">.</span><span class="n">join</span><span class="p">()</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="c1"># All 8 names interned exactly once each; no race.</span>
 </code></pre></div>
-<p>The lock belongs to the session. <code>Program.close()</code> does not take it, so
-close every <code>Session</code> before the <code>Program</code> it borrows. A session call
-made after the program was closed raises <code>ExecError</code>, but closing the
-program while another thread is inside a call on its session frees
-memory that call still uses.</p>
+<p>The lock belongs to the session. <code>Program.close()</code> does not take it.
+Closing a program while its sessions are open is still safe: wirelog's
+program stays allocated until the last session that uses it is closed.
+A session call made after the program was closed raises <code>ExecError</code>, and
+so may a call that another thread is in at that moment.</p>
 <h2 id="opting-out">Opting out<a class="headerlink" href="#opting-out" title="Permanent link">&para;</a></h2>
 <p>If you already manage your own mutual exclusion — or your workload
 is single-threaded and you want one less acquire / release per call
@@ -1159,8 +1159,9 @@ thread and holds the session lock for the whole visit:</p>
 <li>With <code>lock=False</code>, calls from other threads during a visit raise
   <code>SourceQueryBusyError</code> as a best-effort check; a race on <code>close()</code> can
   still abort the process in C.</li>
-<li>Closing a <code>Session</code>'s borrowed <code>Program</code> inside the callback is a
-  use-after-free.</li>
+<li>Closing a <code>Session</code>'s borrowed <code>Program</code> inside the callback is safe:
+  the visit completes, later calls on the session raise <code>ExecError</code>, and
+  wirelog's program is freed when the session is closed.</li>
 </ul>
 <p>On <code>AsyncEasySession</code> and <code>AsyncSession</code>, the callback runs on the
 proxy's worker thread instead. A call on the same proxy from inside it

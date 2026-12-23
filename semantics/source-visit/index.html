@@ -1221,7 +1221,8 @@ survives.</p>
   <code>SourceQueryBusyError</code>. This check is best effort: there is no lock,
   so a race on <code>close()</code> can still reach the C library.</li>
 <li><code>Session</code> borrows its <code>Program</code>. Closing that program from inside the
-  callback frees memory the session still uses; do not do it.</li>
+  callback is safe: the visit completes, later calls on the session raise
+  <code>ExecError</code>, and wirelog's program is freed when the session is closed.</li>
 </ul>
 <h2 id="async-sessions">Async sessions<a class="headerlink" href="#async-sessions" title="Permanent link">&para;</a></h2>
 <p><code>AsyncEasySession.source_visit</code> and <code>AsyncSession.source_visit</code> take the
