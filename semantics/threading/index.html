@@ -1115,6 +1115,13 @@ is single-threaded and you want one less acquire / release per call
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">s</span><span class="o">.</span><span class="n">insert_sym</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="s2">"alice"</span><span class="p">)</span>
 </code></pre></div>
 <p><code>Session(..., lock=False)</code> has the same opt-out.</p>
+<p>A <code>Session(..., lock=False)</code> or a <code>BatchProgram</code> borrows a <code>Program</code>.
+wirelog's program is not freed while another thread is still destroying such
+a session or executor: a second <code>close()</code> of the same object waits until the
+first has finished freeing it. This does not make closing from two threads at
+once safe in general; with <code>lock=False</code> the other steps of <code>close()</code> still
+need your own locking. An <code>EasySession</code> owns its program, so none of this
+applies to it.</p>
 <h2 id="asyncio">Asyncio<a class="headerlink" href="#asyncio" title="Permanent link">&para;</a></h2>
 <p><a class="autorefs autorefs-internal" title="pyrewire.asyncio_session.AsyncEasySession" href="../../reference/async/#pyrewire.asyncio_session.AsyncEasySession"><code>AsyncEasySession</code></a>,
 <a class="autorefs autorefs-internal" title="pyrewire.asyncio_session.AsyncSession" href="../../reference/async/#pyrewire.asyncio_session.AsyncSession"><code>AsyncSession</code></a>, and
