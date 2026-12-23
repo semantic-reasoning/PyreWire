@@ -188,6 +188,31 @@ def test_write_csv_roundtrip(tmp_path: Path):
         bp.close()
 
 
+_SYMBOL_SRC = """
+.decl s(a: symbol, n: int64)
+s("x", 1).
+s("y", 2).
+.decl t(a: symbol, n: int64)
+t(X, N) :- s(X, N).
+"""
+
+
+def test_symbol_columns_are_intern_ids(tmp_path: Path):
+    """#228: `symbol` columns come back as intern ids, not symbol text."""
+    # wirelog numbers a program's symbols from 0 in order of first appearance.
+    with BatchProgram.from_string(_SYMBOL_SRC) as bp:
+        res = bp.evaluate()
+        try:
+            assert sorted(res.relation("t")) == [("0", 1), ("1", 2)]
+            assert sorted(res.relation_iter("t")) == [("0", 1), ("1", 2)]
+            out = tmp_path / "t.csv"
+            res.write_csv("t", out)
+            with out.open(newline="") as fh:
+                assert sorted(csv.reader(fh)) == [["0", "1"], ["1", "2"]]
+        finally:
+            res.close()
+
+
 def test_relation_iter_matches_relation():
     bp, res = _build_reach_result()
     try:

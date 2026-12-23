@@ -245,6 +245,27 @@ class Result(contextlib.AbstractContextManager["Result"]):
         return int(LIB.wirelog_result_relation_cardinality(self._handle, relation.encode("utf-8")))
 
     def write_csv(self, relation: str, path: str | Path) -> None:
+        """Write every tuple of `relation` to a CSV file at `path`.
+
+        wirelog writes the file itself: one row per tuple, no header. A
+        `FLOAT` column holds a number that `float()` reads back, and every
+        other column an integer. A `STRING` (`symbol`) column therefore
+        holds the symbol's intern id, not its text, so a file meant for
+        another tool has ids such as ``0`` and ``1`` where the program had
+        ``"x"`` and ``"y"``. The ids are numbered by the program that
+        produced this result and mean nothing outside it.
+
+        Args:
+            relation: Name of a derived (IDB) relation.
+            path: Destination file; it is created or overwritten.
+
+        Raises:
+            ExecError: If the result is closed, or wirelog cannot write
+                the relation, for example an EDB-only relation, which is
+                not part of the batch result, or a derived relation with
+                no tuples.
+            WirelogIOError: If `path` cannot be opened for writing.
+        """
         self._check_open()
         rc = ctypes.c_int(0)
         ok = LIB.wirelog_result_write_csv(
@@ -261,8 +282,27 @@ class Result(contextlib.AbstractContextManager["Result"]):
 
         Columns are converted using the program's declared schema:
         integer / unsigned-integer columns become `int`, `FLOAT` becomes
-        `float`, `BOOL` becomes `bool`, and `STRING` is returned as the
-        raw symbol text wirelog wrote to the CSV (no intern reverse).
+        `float` and `BOOL` becomes `bool`. A `STRING` (`symbol`) column
+        holds the symbol's intern id as a decimal `str`, not its text: a
+        derived row built from ``s("x", 1)`` comes back with an id such as
+        ``'0'`` in place of ``"x"``. PyreWire cannot turn these ids back
+        into text, because wirelog has no public reverse lookup.
+
+        To get text instead, insert the rows through
+        `pyrewire.EasySession.insert`, whose `snapshot` and `step` decode
+        the symbols it interned (symbols that appear only in the program
+        text still come back as ids there), or carry a non-symbol key
+        column and map it back to the text in Python.
+
+        Args:
+            name: Name of a derived (IDB) relation.
+
+        Returns:
+            One tuple per row.
+
+        Raises:
+            ExecError: If the result is closed, or wirelog cannot write
+                the relation (see `write_csv`).
         """
         self._check_open()
         schema = None if self._program._closed else self._program.schema(name)
@@ -276,6 +316,11 @@ class Result(contextlib.AbstractContextManager["Result"]):
                 os.unlink(tmp_path)
 
     def relation_iter(self, name: str) -> Iterator[tuple[Any, ...]]:
+        """Yield the tuples of `name`, converted exactly as `relation` does.
+
+        This materialises the whole relation first, and `STRING` columns
+        are intern ids as decimal `str`, as described in `relation`.
+        """
         yield from self.relation(name)
 
     def _read_csv(self, path: str, schema: Schema | None) -> Iterator[tuple[Any, ...]]:
