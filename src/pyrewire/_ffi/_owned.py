@@ -13,8 +13,11 @@ wirelog requires a program to be freed after the sessions and executors that
 use it. Their owners therefore borrow the `OwnedProgram`, and the program is
 freed when it was dropped and the last borrower has freed its object. That
 holds whatever order `close()`, `__del__` or the garbage collector run in,
-as long as no two threads free the same borrower at once. A raise in the
-middle of the counting can leave the program allocated, never freed early.
+and when two threads free the same borrower at once: a borrower has a lock,
+so the second waits until the first has ended its C call. A raise in the
+middle of the counting can leave the program allocated, never freed early,
+and a raise inside a borrower's `free()` leaves the borrow for the next
+`free()` to end.
 
 The counting relies on the GIL: between a check and the stores that depend on
 it there is no call, so no signal handler and no other thread runs in between.
@@ -25,6 +28,7 @@ from __future__ import annotations
 import ctypes
 from typing import ClassVar, NoReturn, Self
 
+from .._core.locks import SignalSafeRLock
 from . import LIB
 
 
@@ -35,6 +39,10 @@ class OwnedHandle(ctypes.c_void_p):
     # The program this object borrows. A class default, because ctypes makes
     # the objects that a C function returns without calling `__init__`.
     _needs: OwnedProgram | None = None
+    # Lets one thread at a time free a borrower, from `OwnedProgram._add()`.
+    # Without it, a second `free()` could end the borrow, and so free the
+    # program, while the first is still in the C call.
+    _freeing: SignalSafeRLock | None = None
 
     @classmethod
     def adopt(cls, handle: ctypes.c_void_p) -> Self:
@@ -42,7 +50,18 @@ class OwnedHandle(ctypes.c_void_p):
         return handle if isinstance(handle, cls) else cls(handle.value)
 
     def free(self) -> None:
-        """Free the object. Does nothing when it was freed before."""
+        """Free the object. Does nothing when it was freed before.
+
+        When another thread is freeing the object, waits until it is done.
+        """
+        lock = self._freeing
+        if lock is None:  # it never borrowed a program
+            self._free()
+        else:
+            with lock:  # reentrant, for a signal handler that frees it again
+                self._free()
+
+    def _free(self) -> None:
         function = getattr(LIB, self._free_name)
         taken = ctypes.c_void_p()
         # The handle is cleared first, so nothing can free the object again.
@@ -89,6 +108,8 @@ class OwnedProgram(OwnedHandle):
         return True
 
     def _add(self, user: OwnedHandle) -> None:
+        if user._freeing is None:  # only this thread knows `user` yet
+            user._freeing = SignalSafeRLock()
         # Count first: if anything stops this half way, the program leaks
         # instead of being freed too early.
         self._users += 1
