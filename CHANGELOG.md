@@ -81,6 +81,11 @@ wirelog floor and a validated wirelog ref (see
   `preview_inline_facts` returned `[]`. (#237)
 
 ### Fixed
+- Two threads closing the same `BatchProgram`, or the same
+  `Session(lock=False)`, at once no longer let wirelog free the program
+  while the first thread is still destroying the executor or session. The
+  second `close()` now waits until the first has freed it. Other steps of
+  `close()` still need the caller's own locking with `lock=False`. (#242)
 - wirelog's program is freed after every `Session` and `BatchProgram`
   executor that uses it, as wirelog requires. Before, a `Session` or
   `BatchProgram` that was garbage collected without `close()` could free the

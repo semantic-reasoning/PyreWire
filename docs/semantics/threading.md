@@ -58,6 +58,14 @@ with EasySession(".decl name(s: symbol)\n", lock=False) as s:
 
 `Session(..., lock=False)` has the same opt-out.
 
+A `Session(..., lock=False)` or a `BatchProgram` borrows a `Program`.
+wirelog's program is not freed while another thread is still destroying such
+a session or executor: a second `close()` of the same object waits until the
+first has finished freeing it. This does not make closing from two threads at
+once safe in general; with `lock=False` the other steps of `close()` still
+need your own locking. An `EasySession` owns its program, so none of this
+applies to it.
+
 ## Asyncio
 
 [`AsyncEasySession`][pyrewire.asyncio_session.AsyncEasySession],

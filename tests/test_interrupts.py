@@ -1283,7 +1283,9 @@ def _owners(obj: Any) -> list[weakref.ref[Any]]:
     return [weakref.ref(user), weakref.ref(obj._program._owned)]
 
 
-def _interrupt_at(position: int, function: Callable[[], Any]) -> tuple[bool, bool]:
+def _interrupt_at(
+    position: int, function: Callable[[], Any], *, owners_may_leak: bool = True
+) -> tuple[bool, bool]:
     """`_signal_at`, also when the signal is still pending as `function` ends.
 
     Returns whether the bytecode exists, and whether the signal may have left
@@ -1318,7 +1320,10 @@ def _interrupt_at(position: int, function: Callable[[], Any]) -> tuple[bool, boo
         found = True
     finally:
         signal.signal = install
-    return found, any(p.startswith("_owned.py:") or p.endswith(":record_free") for p in places)
+    return found, any(
+        (owners_may_leak and p.startswith("_owned.py:")) or p.endswith(":record_free")
+        for p in places
+    )
 
 
 @pytest.mark.parametrize("program_first", [True, False])
@@ -1481,3 +1486,172 @@ def test_closing_the_program_races_creating_a_session(free_order):
             free_order.clear()
     finally:
         sys.setswitchinterval(interval)
+
+
+# make an object that borrows its program, without a lock of its own (#242)
+UNLOCKED: dict[str, tuple[Callable[[Program], Any], str]] = {
+    "BatchProgram": (lambda p: _loaded_from(p), "wirelog_executor_free"),
+    "Session(lock=False)": (lambda p: Session(p, lock=False), "wirelog_session_destroy"),
+}
+
+
+def _loaded_from(program: Program) -> BatchProgram:
+    batch = BatchProgram(program)
+    batch.load_all_facts()
+    return batch
+
+
+@pytest.mark.parametrize("kind", UNLOCKED)
+def test_a_second_free_waits_for_the_c_call_of_the_first(monkeypatch, free_order, kind):
+    """Otherwise the second ends the borrow, and frees the program, under wirelog."""
+    make, user = UNLOCKED[kind]
+    program = Program.from_string(SRC)
+    obj = make(program)
+    real = getattr(LIB, user)
+    entered, leave = threading.Event(), threading.Event()
+
+    def held_free(handle: Any) -> None:
+        free_order.append(f"{user} start")
+        entered.set()
+        leave.wait(10)
+        real(handle)
+
+    monkeypatch.setattr(LIB, user, held_free)
+    first = threading.Thread(target=obj.close)
+    first.start()
+    assert entered.wait(10)
+
+    def close_both() -> None:
+        obj.close()
+        program.close()
+
+    borrower = obj._executor if isinstance(obj, BatchProgram) else obj._owned
+    lock, waiting = borrower._freeing, threading.Event()
+
+    class NotedLock:
+        """The lock, noting that the second thread is about to wait for it."""
+
+        def __enter__(self) -> None:
+            waiting.set()
+            lock.__enter__()
+
+        def __exit__(self, *exc: object) -> None:
+            lock.__exit__(*exc)
+
+    borrower._freeing = NotedLock()
+    second = threading.Thread(target=close_both)
+    second.start()
+    assert waiting.wait(10), "the second close() did not wait for the lock"
+    second.join(0.2)  # it is blocked on the lock now, unless free() is wrong
+    waited = second.is_alive()
+    leave.set()
+    first.join(10)
+    second.join(10)
+    assert waited
+    assert free_order == [f"{user} start", user, "wirelog_program_free"]
+
+
+def _free_from_another_thread(borrower: Any) -> bool:
+    """Whether another thread can take the lock of `borrower`, if it has one."""
+    lock = borrower._freeing
+    if lock is None:
+        return True
+    taken: list[bool] = []
+
+    def take() -> None:
+        taken.append(lock.acquire(timeout=5))
+        if taken[0]:
+            lock.release()
+
+    thread = threading.Thread(target=take)
+    thread.start()
+    thread.join()
+    return taken == [True]
+
+
+@pytest.mark.parametrize("then", ["close", "gc"])
+@pytest.mark.parametrize("kind", UNLOCKED)
+def test_an_interrupted_free_leaves_the_program_freeable(reports, free_order, kind, then):
+    """A signal at any bytecode of `close()` leaves the borrow to the next free."""
+    make, user = UNLOCKED[kind]
+    _interrupt_at(10**9, Program.from_string(SRC).close)
+    position = 0
+    found = True
+    while found:
+        position += 1
+        program = Program.from_string(SRC)
+        obj = make(program)
+        program.close()  # so that ending the borrow frees the program
+        free_order.clear()
+        borrower = obj._executor if isinstance(obj, BatchProgram) else obj._owned
+        found, may_leak = _interrupt_at(position, obj.close, owners_may_leak=False)
+        # The same thread would get a reentrant lock again: try another one.
+        assert _free_from_another_thread(borrower), f"lock left held at bytecode {position}"
+        owner = weakref.ref(program._owned)
+        if then == "close":
+            obj.close()
+            program.close()
+        del obj, program
+        gc.collect()
+        assert _program_last(free_order), f"{free_order} at bytecode {position}"
+        assert may_leak or free_order.count("wirelog_program_free") == 1, position
+        assert getattr(owner(), "value", None) is None, f"not freed at bytecode {position}"
+    assert position > 10
+
+
+@pytest.mark.parametrize("then", ["close", "gc"])
+@pytest.mark.parametrize("kind", UNLOCKED)
+def test_a_free_interrupted_after_the_c_call_leaves_the_program_freeable(
+    monkeypatch, free_order, kind, then
+):
+    """The borrow outlives a raise between the C free and its end.
+
+    The sweep above cannot check this place, because the signal is handled in
+    the recording wrapper there and may leak. Ending the borrow before the C
+    call instead would leave the program allocated for good.
+    """
+    make, user = UNLOCKED[kind]
+    program = Program.from_string(SRC)
+    obj = make(program)
+    program.close()  # so that ending the borrow frees the program
+    _interrupt(monkeypatch, user, after=True)
+    try:
+        obj.close()
+    except KeyboardInterrupt:
+        pass
+    else:
+        pytest.fail("the signal was not raised")
+    assert free_order == [user]
+    if then == "close":
+        obj.close()
+    del obj, program
+    gc.collect()
+    assert free_order == [user, "wirelog_program_free"]
+
+
+@pytest.mark.parametrize("kind", UNLOCKED)
+def test_a_signal_handler_may_free_the_object_again(monkeypatch, free_order, kind):
+    """The lock is reentrant: a handler on the freeing thread does not wait for it."""
+    make, user = UNLOCKED[kind]
+    program = Program.from_string(SRC)
+    obj = make(program)
+
+    borrower = obj._executor if isinstance(obj, BatchProgram) else obj._owned
+    reentered: list[bool] = []
+
+    def close_both(_signum: int, _frame: Any) -> None:
+        # A lock that is not reentrant would hang `close()`: fail instead.
+        reentered.append(borrower._freeing.acquire(timeout=5))
+        if reentered[0]:
+            borrower._freeing.release()
+            obj.close()
+            program.close()
+
+    before = signal.signal(signal.SIGINT, close_both)
+    try:
+        _interrupt(monkeypatch, user, after=True)
+        obj.close()
+    finally:
+        signal.signal(signal.SIGINT, before)
+    assert reentered == [True]
+    assert free_order == [user, "wirelog_program_free"]
