@@ -11,7 +11,7 @@ permissions:
 jobs:
   lint:
     name: lint
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -54,8 +54,10 @@ jobs:
         # Visual Studio 2026, the same image as the windows-2025-vs2026
         # label wheels.yml builds on (GitHub is deprecating that label).
         # This entry catches MSVC regressions on every PR instead of only
-        # at tag time.
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        # at tag time. ubuntu-26.04 is the current GA Ubuntu image; the
+        # Linux wheels are still built on ubuntu-24.04 inside the
+        # manylinux_2_28 container, which sets their glibc floor.
+        os: [ubuntu-26.04, macos-latest, windows-latest]
         python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     env:
       # WIRELOG_VERSION here is the exact wirelog ref CI builds against.

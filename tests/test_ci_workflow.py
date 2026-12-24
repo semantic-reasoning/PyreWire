@@ -40,8 +40,15 @@ def test_ci_matrix_uses_current_hosted_runners():
     # test_support_matrix.py), so the published wheels keep their target.
     # windows-latest is the same Windows Server 2025 / Visual Studio 2026
     # image as windows-2025-vs2026, whose label GitHub is deprecating.
+    # ubuntu-26.04 is the current GA Ubuntu image; the Linux wheels are
+    # still built on ubuntu-24.04 inside the manylinux_2_28 container.
     matrix = _workflow()["jobs"]["test"]["strategy"]["matrix"]
-    assert matrix["os"] == ["ubuntu-24.04", "macos-latest", "windows-latest"]
+    assert matrix["os"] == ["ubuntu-26.04", "macos-latest", "windows-latest"]
+
+
+def test_ci_lint_runs_on_the_test_ubuntu_image():
+    jobs = _workflow()["jobs"]
+    assert jobs["lint"]["runs-on"] == "ubuntu-26.04"
 
 
 def test_ci_uses_node24_actions():
