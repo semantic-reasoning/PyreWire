@@ -254,3 +254,34 @@ def test_raw_session_lookup_reads_program_intern():
         assert LIB.wirelog_session_source_validate(sess._handle, b"s", 1) == (
             SourceQueryStatus.UNSUPPORTED
         )
+
+
+# --- wirelog floors (#214) ---------------------------------------------------
+
+
+def test_floor_constants():
+    # One source of truth for the version each capability needs; the
+    # version errors and the docs test's skip messages read these.
+    assert source_ffi.SOURCE_VISIT_MIN_WIRELOG == "0.73.0"
+    assert source_ffi.SOURCE_INSPECTION_MIN_WIRELOG == "0.72.0"
+
+
+@pytest.mark.parametrize(
+    ("predicate", "require", "floor"),
+    [
+        ("has_source_visit_api", "_require_source_visit_api", "SOURCE_VISIT_MIN_WIRELOG"),
+        (
+            "has_source_inspection_api",
+            "_require_source_inspection_api",
+            "SOURCE_INSPECTION_MIN_WIRELOG",
+        ),
+    ],
+)
+def test_version_error_names_the_floor_constant(monkeypatch, predicate, require, floor):
+    from pyrewire import session as session_mod
+    from pyrewire._core.errors import WirelogVersionError
+
+    monkeypatch.setattr(session_mod, predicate, lambda: False)
+    with pytest.raises(WirelogVersionError) as excinfo:
+        getattr(session_mod, require)("Session.method")
+    assert f"(wirelog >= {getattr(source_ffi, floor)})" in str(excinfo.value)

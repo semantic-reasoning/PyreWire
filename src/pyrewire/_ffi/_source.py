@@ -37,6 +37,11 @@ from typing import Any
 from . import LIB
 from ._types import EasySessionHandle, SessionHandle, SourceRowFn
 
+# The first wirelog release that exports each family. Version errors and
+# the docs test's skip messages read these, so they cannot drift apart.
+SOURCE_VISIT_MIN_WIRELOG = "0.73.0"
+SOURCE_INSPECTION_MIN_WIRELOG = "0.72.0"
+
 SOURCE_VISIT_ENTRY_POINTS = (
     "wirelog_session_source_visit",
     "wirelog_easy_source_visit",
