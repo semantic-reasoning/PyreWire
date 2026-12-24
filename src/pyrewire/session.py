@@ -117,7 +117,9 @@ def _make_compound_call(
 
     Builds the `wirelog_compound_arg_t[]` array, invokes `fn` under the
     given serialise context, and returns the raw `uint64_t` handle.
-    Raises `WirelogError` (subclass) on a non-OK rc.
+    Raises `WirelogError` (subclass) on a non-OK rc, and whatever
+    `CompoundArg.to_struct` raises for a refused argument, before `fn`
+    is called.
     """
     n = len(args)
     arr_t = CompoundArgStruct * max(n, 1)
@@ -1245,8 +1247,25 @@ class EasySession(AbstractContextManager["EasySession"]):
     # --- compounds ----------------------------------------------------------
 
     def make_compound(self, functor: str, args: Sequence[CompoundArg]) -> Compound:
-        """Allocate a session-local compound. The returned `Compound`
-        becomes invalid when this session is closed."""
+        """Allocate a session-local compound.
+
+        Every argument is checked before wirelog is called, so a refused
+        argument creates no compound. See `CompoundArg` for the rules.
+
+        Args:
+            functor: The compound's functor name.
+            args: The compound's arguments.
+
+        Returns:
+            The compound. It becomes invalid when this session is closed.
+
+        Raises:
+            ValueError: An argument's type is FLOAT or unknown, or its
+                value does not fit in the 64-bit lane of its type, or is a
+                float that does not name an exactly representable integer.
+            TypeError: An argument's value is a `str` or `bytes`, or is
+                neither integer-like nor float-like.
+        """
         _refuse_during_source_visit(self, "make_compound")
         h = _make_compound_call(
             LIB.wirelog_easy_make_compound,
@@ -2271,8 +2290,25 @@ class Session(AbstractContextManager["Session"]):
     # --- compounds ---------------------------------------------------------
 
     def make_compound(self, functor: str, args: Sequence[CompoundArg]) -> Compound:
-        """Allocate a session-local compound. The returned `Compound`
-        becomes invalid when this session is closed."""
+        """Allocate a session-local compound.
+
+        Every argument is checked before wirelog is called, so a refused
+        argument creates no compound. See `CompoundArg` for the rules.
+
+        Args:
+            functor: The compound's functor name.
+            args: The compound's arguments.
+
+        Returns:
+            The compound. It becomes invalid when this session is closed.
+
+        Raises:
+            ValueError: An argument's type is FLOAT or unknown, or its
+                value does not fit in the 64-bit lane of its type, or is a
+                float that does not name an exactly representable integer.
+            TypeError: An argument's value is a `str` or `bytes`, or is
+                neither integer-like nor float-like.
+        """
         _refuse_during_source_visit(self, "make_compound")
         h = _make_compound_call(
             LIB.wirelog_session_make_compound,
