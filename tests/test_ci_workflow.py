@@ -34,8 +34,9 @@ def test_ci_matrix_drops_python_310():
 
 
 def test_ci_matrix_uses_current_hosted_runners():
-    # PR CI tests on macos-latest, which is also Apple Silicon: jobs pinned
-    # to macos-15 were often cancelled unassigned for lack of runners. The
+    # PR CI tests on xcode-27 (macOS 27 with Xcode 27), which is also Apple
+    # Silicon: jobs pinned to macos-15, and later macos-latest, were often
+    # cancelled unassigned for lack of runners. The
     # wheel build and install test stay pinned to macos-15 (see
     # test_support_matrix.py), so the published wheels keep their target.
     # windows-latest is the same Windows Server 2025 / Visual Studio 2026
@@ -43,7 +44,7 @@ def test_ci_matrix_uses_current_hosted_runners():
     # ubuntu-26.04 is the current GA Ubuntu image; the Linux wheels are
     # still built on ubuntu-24.04 inside the manylinux_2_28 container.
     matrix = _workflow()["jobs"]["test"]["strategy"]["matrix"]
-    assert matrix["os"] == ["ubuntu-26.04", "macos-latest", "windows-latest"]
+    assert matrix["os"] == ["ubuntu-26.04", "xcode-27", "windows-latest"]
 
 
 def test_ci_lint_runs_on_the_test_ubuntu_image():
