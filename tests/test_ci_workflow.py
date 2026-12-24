@@ -38,8 +38,10 @@ def test_ci_matrix_uses_current_hosted_runners():
     # to macos-15 were often cancelled unassigned for lack of runners. The
     # wheel build and install test stay pinned to macos-15 (see
     # test_support_matrix.py), so the published wheels keep their target.
+    # windows-latest is the same Windows Server 2025 / Visual Studio 2026
+    # image as windows-2025-vs2026, whose label GitHub is deprecating.
     matrix = _workflow()["jobs"]["test"]["strategy"]["matrix"]
-    assert matrix["os"] == ["ubuntu-24.04", "macos-latest", "windows-2025-vs2026"]
+    assert matrix["os"] == ["ubuntu-24.04", "macos-latest", "windows-latest"]
 
 
 def test_ci_uses_node24_actions():
