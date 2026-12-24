@@ -36,9 +36,8 @@ def test_ci_matrix_drops_python_310():
 def test_ci_matrix_uses_current_hosted_runners():
     # PR CI tests on xcode-27 (macOS 27 with Xcode 27), which is also Apple
     # Silicon: jobs pinned to macos-15, and later macos-latest, were often
-    # cancelled unassigned for lack of runners. The
-    # wheel build and install test stay pinned to macos-15 (see
-    # test_support_matrix.py), so the published wheels keep their target.
+    # cancelled unassigned for lack of runners. The oldest macOS the wheels
+    # support comes from their deployment target, not from this runner.
     # windows-latest is the same Windows Server 2025 / Visual Studio 2026
     # image as windows-2025-vs2026, whose label GitHub is deprecating.
     # ubuntu-26.04 is the current GA Ubuntu image; the Linux wheels are

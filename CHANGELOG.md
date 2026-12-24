@@ -66,8 +66,7 @@ wirelog floor and a validated wirelog ref (see
   libwirelog still support macOS 11.0 and newer, as the 1.1.4 wheels do.
 - PR CI now tests macOS on the `xcode-27` runner (Apple Silicon,
   macOS 27 with Xcode 27) instead of `macos-latest`, whose jobs often
-  waited for a runner until they were cancelled. Wheels are still built
-  and install-tested on `macos-15`.
+  waited for a runner until they were cancelled.
 - The wheel build and release workflows build and install-test Windows
   wheels on the `windows-2025` runner instead of `windows-2025-vs2026`.
   Both name the same Windows Server 2025 image with Visual Studio 2026,
