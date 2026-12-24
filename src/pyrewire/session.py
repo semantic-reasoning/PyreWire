@@ -57,7 +57,12 @@ from ._ffi._enums import (
     TypedErrorCode,
 )
 from ._ffi._owned import OwnedEasySession, OwnedSession
-from ._ffi._source import has_source_inspection_api, has_source_visit_api
+from ._ffi._source import (
+    SOURCE_INSPECTION_MIN_WIRELOG,
+    SOURCE_VISIT_MIN_WIRELOG,
+    has_source_inspection_api,
+    has_source_visit_api,
+)
 from ._ffi._types import (
     EASY_OPEN_OPTS_SIZE,
     TYPED_ERROR_MESSAGE_CAPACITY,
@@ -194,7 +199,7 @@ def _require_source_visit_api(method: str) -> None:
     if not has_source_visit_api():
         raise WirelogVersionError(
             f"{method} requires libwirelog with the source visit entry points "
-            f"(wirelog >= 0.73.0); the loaded engine does not export them. "
+            f"(wirelog >= {SOURCE_VISIT_MIN_WIRELOG}); the loaded engine does not export them. "
             f"Install a compatible libwirelog or set WIRELOG_LIB to one."
         )
 
@@ -319,7 +324,8 @@ def _require_source_inspection_api(method: str) -> None:
     if not has_source_inspection_api():
         raise WirelogVersionError(
             f"{method} requires libwirelog with the source inspection entry points "
-            f"(wirelog >= 0.72.0); the loaded engine does not export them. "
+            f"(wirelog >= {SOURCE_INSPECTION_MIN_WIRELOG}); the loaded engine does not "
+            f"export them. "
             f"Install a compatible libwirelog or set WIRELOG_LIB to one."
         )
 

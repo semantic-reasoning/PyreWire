@@ -39,6 +39,11 @@ except Exception as _exc:  # noqa: BLE001
         allow_module_level=True,
     )
 
+from pyrewire._ffi._source import (  # noqa: E402  -- after the import guard
+    SOURCE_INSPECTION_MIN_WIRELOG,
+    SOURCE_VISIT_MIN_WIRELOG,
+)
+
 _SEMANTICS_DIR = Path(__file__).resolve().parent.parent.parent / "docs" / "semantics"
 
 _FENCE_RE = re.compile(r"^```python\s*$", re.MULTILINE)
@@ -54,10 +59,11 @@ _REQUIRES_RE = re.compile(r"^<!--\s*docs-test:\s*requires\s+(.*?)\s*-->\s*$", re
 _MARKER_HINT_RE = re.compile(r"docs-tests?\s*:", re.IGNORECASE)
 
 # capability -> (predicate name in `pyrewire._ffi._source`, wirelog floor).
-# The predicate is looked up at call time so tests can monkeypatch it.
+# The predicate is looked up at call time so tests can monkeypatch it. The
+# floors are the constants the runtime's own version errors use (#214).
 _CAPABILITIES: dict[str, tuple[str, str]] = {
-    "source_visit": ("has_source_visit_api", "0.73.0"),
-    "source_inspection": ("has_source_inspection_api", "0.72.0"),
+    "source_visit": ("has_source_visit_api", SOURCE_VISIT_MIN_WIRELOG),
+    "source_inspection": ("has_source_inspection_api", SOURCE_INSPECTION_MIN_WIRELOG),
 }
 # Methods whose use in a block requires the page to declare a capability.
 _CAPABILITY_CALLS: dict[str, tuple[str, ...]] = {
