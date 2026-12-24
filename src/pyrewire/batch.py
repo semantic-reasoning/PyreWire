@@ -5,9 +5,10 @@
 wirelog program from Python. It owns a `Program`, an executor, and the
 optimizer step, and produces a `Result` from `evaluate()`.
 
-Lifetime ordering is enforced by the wrapping classes: the executor is
-freed before the program, also when the `Program` is closed or garbage
-collected first, and the result before the executor.
+Lifetime ordering is enforced by the wrapping classes: the executor and
+every `Result` are freed before the program, also when the `Program` is
+closed or garbage collected first. A result needs no executor, so it can
+outlive its `BatchProgram`.
 
 Result rows are extracted by writing the relation to a temporary CSV via
 `wirelog_result_write_csv` and re-parsing it with the stdlib `csv`
@@ -38,7 +39,7 @@ from ._ffi._enums import ColumnType
 from ._ffi._owned import OwnedExecutor, OwnedResult
 from ._ffi._types import ResultHandle
 from .io_adapter import capture_adapter_failure
-from .program import Program, Schema
+from .program import Program, Schema, _read_schema
 
 
 def _raise_exec(rc_value: int) -> None:
@@ -225,8 +226,13 @@ class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
 
 
 class Result(contextlib.AbstractContextManager["Result"]):
-    """Lazy view over a `wirelog_result_t`. Owns the handle; the parent
-    `Program` is kept alive for schema lookups."""
+    """Lazy view over a `wirelog_result_t`.
+
+    Owns the handle, and borrows the parsed wirelog program for schema
+    lookups: closing the `Program` or `BatchProgram` that produced the
+    result frees the executor, but leaves the parsed program allocated
+    until the result is closed or garbage collected.
+    """
 
     def __init__(self, handle: ResultHandle, *, program: Program) -> None:
         if not handle.value:
@@ -234,6 +240,9 @@ class Result(contextlib.AbstractContextManager["Result"]):
         self._closed = False
         self._owned = OwnedResult.adopt(handle)
         self._program = program
+        # Nothing is borrowed when the program was closed first, as by another
+        # thread during `evaluate()`; `relation()` then raises.
+        program._owned.lend(self._owned)
 
     @property
     def _handle(self) -> ResultHandle:
@@ -294,6 +303,11 @@ class Result(contextlib.AbstractContextManager["Result"]):
         text still come back as ids there), or carry a non-symbol key
         column and map it back to the text in Python.
 
+        The conversion also works after the `Program` or `BatchProgram`
+        that produced this result is closed, for example by leaving its
+        ``with`` block, because the result keeps wirelog's parsed program
+        allocated until the result itself is closed.
+
         Args:
             name: Name of a derived (IDB) relation.
 
@@ -301,11 +315,15 @@ class Result(contextlib.AbstractContextManager["Result"]):
             One tuple per row.
 
         Raises:
-            ExecError: If the result is closed, or wirelog cannot write
-                the relation (see `write_csv`).
+            ExecError: If the result is closed, if the program was closed
+                before this result could borrow it, or if wirelog cannot
+                write the relation (see `write_csv`).
         """
         self._check_open()
-        schema = None if self._program._closed else self._program.schema(name)
+        program = self._owned._needs  # the program this result borrows
+        if program is None or not program.value:
+            raise ExecError("Program is closed")
+        schema = _read_schema(program, name)
         fd, tmp_path = tempfile.mkstemp(suffix=".csv", prefix="pyrewire_res_")
         os.close(fd)
         try:

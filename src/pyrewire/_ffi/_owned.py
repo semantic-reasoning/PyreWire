@@ -10,7 +10,8 @@ Free an owned object only with `free()`. Passing the handle to the C free
 function directly would free the object twice.
 
 wirelog requires a program to be freed after the sessions and executors that
-use it. Their owners therefore borrow the `OwnedProgram`, and the program is
+use it, and PyreWire reads the schemas of a batch result from its program.
+Their owners therefore borrow the `OwnedProgram`, and the program is
 freed when it was dropped and the last borrower has freed its object. That
 holds whatever order `close()`, `__del__` or the garbage collector run in,
 and when two threads free the same borrower at once: a borrower has a lock,
@@ -86,7 +87,7 @@ class OwnedHandle(ctypes.c_void_p):
 
 
 class OwnedProgram(OwnedHandle):
-    """A program, freed after the last session or executor that borrows it."""
+    """A program, freed after the last session, executor or result that borrows it."""
 
     _free_name = "wirelog_program_free"
     _users = 0
@@ -96,7 +97,8 @@ class OwnedProgram(OwnedHandle):
         """Let `user` borrow the program until `user.free()`.
 
         Args:
-            user: The owner of a session or executor that will use the program.
+            user: The owner of a session, executor or result that will use
+                the program.
 
         Returns:
             False, and nothing is borrowed, when the program was dropped before.

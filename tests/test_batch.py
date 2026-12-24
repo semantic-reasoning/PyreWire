@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from pyrewire._core.errors import ExecError, InvalidIRError
+from pyrewire._ffi import LIB
 from pyrewire.batch import BatchProgram, Result
 
 # ----------------------------------------------------------------------
@@ -248,6 +250,112 @@ def test_call_after_result_close_raises():
     with pytest.raises(ExecError):
         res.cardinality("edge")
     bp.close()
+
+
+# A result borrows wirelog's program, so `relation()` still converts columns
+# after the program is closed (#245).
+_TYPED_SRC = """
+.decl e(x: int64, y: float)
+e(1, 2.5).
+.decl p(x: int64, y: float)
+p(X, Y) :- e(X, Y).
+"""
+
+
+def _assert_typed(rows: list[tuple[Any, ...]]) -> None:
+    assert rows == [(1, 2.5)]
+    assert [type(v) for v in rows[0]] == [int, float]
+
+
+def test_relation_converts_after_the_with_block_closes_the_program():
+    """The example from #245: nothing is looked up before the block ends."""
+    with BatchProgram.from_string(_TYPED_SRC) as bp:
+        res = bp.evaluate()
+    try:
+        _assert_typed(res.relation("p"))
+        _assert_typed(list(res.relation_iter("p")))
+    finally:
+        res.close()
+
+
+def test_relation_converts_after_a_temporary_batch_program_is_collected():
+    """`__del__` of the unnamed `BatchProgram` closes it before `relation()`."""
+    res = BatchProgram.from_string(_TYPED_SRC).evaluate()
+    try:
+        _assert_typed(res.relation("p"))
+    finally:
+        res.close()
+
+
+def test_relation_converts_after_only_the_program_is_closed():
+    bp = BatchProgram.from_string(_TYPED_SRC)
+    res = bp.evaluate()
+    try:
+        before = res.relation("p")
+        bp.program.close()
+        _assert_typed(before)
+        assert res.relation("p") == before
+    finally:
+        res.close()
+        bp.close()
+
+
+def test_relation_after_close_still_rejects_an_undeclared_relation():
+    with BatchProgram.from_string(_TYPED_SRC) as bp:
+        res = bp.evaluate()
+    try:
+        with pytest.raises(ExecError):
+            res.relation("nope")
+    finally:
+        res.close()
+
+
+@pytest.mark.parametrize("result_first", [False, True])
+def test_the_program_is_freed_after_its_result(monkeypatch, result_first):
+    frees: list[str] = []
+    for name in ("wirelog_result_free", "wirelog_executor_free", "wirelog_program_free"):
+        real = getattr(LIB, name)
+
+        def record(handle: Any, real: Any = real, name: str = name) -> None:
+            if handle.value:
+                frees.append(name)
+            real(handle)
+
+        monkeypatch.setattr(LIB, name, record)
+    bp = BatchProgram.from_string(_TYPED_SRC)
+    res = bp.evaluate()
+    owner = bp.program._owned
+    first, second = (res, bp) if result_first else (bp, res)
+    first.close()
+    second.close()
+    assert frees[-1] == "wirelog_program_free"
+    assert sorted(frees) == sorted(
+        ["wirelog_result_free", "wirelog_executor_free", "wirelog_program_free"]
+    )
+    assert owner.value is None and owner._users == 0
+
+
+def test_relation_raises_when_the_program_closed_before_the_result_borrowed_it(monkeypatch):
+    """Another thread may close the program while `evaluate()` runs."""
+    bp = BatchProgram.from_string(_TYPED_SRC)
+    real = LIB.wirelog_evaluate
+
+    def evaluate_then_close(*args: Any) -> Any:
+        handle = real(*args)
+        bp.program.close()
+        return handle
+
+    monkeypatch.setattr(LIB, "wirelog_evaluate", evaluate_then_close)
+    res = bp.evaluate()
+    try:
+        with pytest.raises(ExecError, match="Program is closed"):
+            res.relation("p")
+        assert res.cardinality("p") == 1  # the result itself is still usable
+    finally:
+        res.close()
+        owner = bp.program._owned
+        bp.close()
+    assert owner.value is None and owner._users == 0
 
 
 def test_relation_returns_empty_for_unknown_relation(tmp_path: Path):

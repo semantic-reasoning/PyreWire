@@ -97,6 +97,13 @@ wirelog floor and a validated wirelog ref (see
   `preview_inline_facts` returned `[]`. (#237)
 
 ### Fixed
+- `Result.relation` and `Result.relation_iter` convert columns to `int`,
+  `float` and `bool` also after the `Program` or `BatchProgram` that
+  produced the result is closed, whether by `close()`, by leaving its
+  `with` block, or by garbage collection of a temporary such as
+  `BatchProgram.from_string(src).evaluate()`. Before, they silently
+  returned every column as `str`. A result now keeps wirelog's parsed
+  program (not the executor) allocated until the result is closed. (#245)
 - Two threads closing the same `BatchProgram`, or the same
   `Session(lock=False)`, at once no longer let wirelog free the program
   while the first thread is still destroying the executor or session. The

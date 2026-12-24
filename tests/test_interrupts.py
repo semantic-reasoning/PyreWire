@@ -1247,7 +1247,7 @@ def test_a_refused_adapter_is_dropped_even_if_wirelog_cannot_find_it(monkeypatch
 
 # --- freeing a program after the objects that borrow it (#238) -------------
 
-USER_FREES = ("wirelog_session_destroy", "wirelog_executor_free")
+USER_FREES = ("wirelog_session_destroy", "wirelog_executor_free", "wirelog_result_free")
 
 
 @pytest.fixture
@@ -1267,7 +1267,7 @@ def free_order(monkeypatch) -> list[str]:
 
 
 def _program_last(names: list[str]) -> bool:
-    """Whether no session or executor was freed after the program."""
+    """Whether no session, executor or result was freed after the program."""
     return "wirelog_program_free" not in names[:-1]
 
 
@@ -1486,6 +1486,83 @@ def test_closing_the_program_races_creating_a_session(free_order):
             free_order.clear()
     finally:
         sys.setswitchinterval(interval)
+
+
+# --- a result borrows the program too (#245) --------------------------------
+
+
+def _batch_and_result() -> list[Any]:
+    batch = _loaded()
+    return [batch, batch.evaluate()]
+
+
+def _result_owners(objs: list[Any]) -> list[weakref.ref[Any]]:
+    batch, result = objs
+    return [weakref.ref(o) for o in (batch._executor, result._owned, batch.program._owned)]
+
+
+@pytest.mark.parametrize("order", ["batch, result", "result, batch", "program, result, batch"])
+def test_a_result_and_its_batch_free_the_program_last_in_any_finalizer_order(free_order, order):
+    batch, result = _batch_and_result()
+    objs = {"batch": batch, "result": result, "program": batch.program}
+    for name in order.split(", "):
+        objs[name].__del__()
+    assert _program_last(free_order), free_order
+    assert sorted(free_order) == sorted(
+        ["wirelog_executor_free", "wirelog_result_free", "wirelog_program_free"]
+    )
+
+
+def test_a_cycle_through_a_result_frees_the_program_last(free_order):
+    batch, result = _batch_and_result()
+    result.me = batch.me = batch.program.me = (batch, result)
+    del batch, result
+    gc.collect()
+    assert _program_last(free_order), free_order
+    assert "wirelog_program_free" in free_order
+
+
+@pytest.mark.parametrize("closed_first", [False, True])
+def test_the_program_is_freed_last_when_del_of_a_result_is_interrupted(
+    reports, free_order, closed_first
+):
+    _interrupt_at(10**9, Program.from_string(SRC).close)
+    position = 0
+    found = True
+    while found:
+        position += 1
+        free_order.clear()
+        refs = _batch_and_result()
+        owners = _result_owners(refs)
+        if closed_first:
+            refs[0].close()  # the result alone holds the program now
+        found, may_leak = _interrupt_at(position, refs.clear)
+        gc.collect()
+        assert _program_last(free_order), f"{free_order} at bytecode {position}"
+        assert may_leak or free_order[-1:] == ["wirelog_program_free"], position
+        assert not [o for o in owners if o() is not None], f"left alive at bytecode {position}"
+    assert position > 10
+
+
+def test_the_program_is_freed_last_when_a_cycle_through_a_result_is_interrupted(
+    reports, free_order
+):
+    _interrupt_at(10**9, Program.from_string(SRC).close)
+    position = 0
+    found = True
+    while found:
+        position += 1
+        free_order.clear()
+        objs = _batch_and_result()
+        owners = _result_owners(objs)
+        objs[1].me = objs[0].program.me = objs
+        del objs
+        found, may_leak = _interrupt_at(position, gc.collect)
+        gc.collect()
+        assert _program_last(free_order), f"{free_order} at bytecode {position}"
+        assert may_leak or free_order[-1:] == ["wirelog_program_free"], position
+        assert not [o for o in owners if o() is not None], f"left alive at bytecode {position}"
+    assert position > 10
 
 
 # make an object that borrows its program, without a lock of its own (#242)
