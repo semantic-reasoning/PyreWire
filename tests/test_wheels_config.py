@@ -89,7 +89,7 @@ def test_windows_cibuildwheel_uses_forward_slash_paths():
 def test_wheels_build_matrix_uses_current_hosted_runners():
     wf = yaml.safe_load(_read(".github/workflows/wheels.yml"))
     matrix = wf["jobs"]["build_wheels"]["strategy"]["matrix"]
-    assert matrix["os"] == ["ubuntu-24.04", "macos-15", "windows-2025-vs2026"]
+    assert matrix["os"] == ["ubuntu-24.04", "macos-15", "windows-2025"]
 
 
 def test_macos_wheels_still_use_macos_15_runner():

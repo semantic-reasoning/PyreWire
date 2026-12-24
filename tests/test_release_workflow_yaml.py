@@ -163,7 +163,7 @@ def test_release_has_no_disabled_or_sdist_only_wheel_download():
 
 def test_release_build_wheels_matrix_matches_supported_runners():
     matrix = _workflow()["jobs"]["build_wheels"]["strategy"]["matrix"]
-    assert matrix["os"] == ["ubuntu-24.04", "macos-15", "windows-2025-vs2026"]
+    assert matrix["os"] == ["ubuntu-24.04", "macos-15", "windows-2025"]
 
 
 def test_release_build_wheels_runs_dynamic_link_check_before_upload():
@@ -190,7 +190,7 @@ def test_release_install_test_gates_publish_and_uses_supported_matrix():
     assert jobs["publish_testpypi"]["needs"] == ["install_test", "build_sdist"]
     assert jobs["publish_pypi"]["needs"] == ["install_test", "build_sdist"]
     assert install_test["needs"] == "build_wheels"
-    assert matrix["os"] == ["ubuntu-24.04", "macos-15", "windows-2025-vs2026"]
+    assert matrix["os"] == ["ubuntu-24.04", "macos-15", "windows-2025"]
     assert matrix["python"] == ["3.11", "3.12", "3.13", "3.14", "3.15"]
 
 

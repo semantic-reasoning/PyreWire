@@ -15,7 +15,7 @@ yaml = pytest.importorskip("yaml")
 PINNED_WIRELOG_SHA = "ab4ca8f5c7110acd897b60bc9da16ea6faf911d3"
 SUPPORTED_PYTHONS = ["3.11", "3.12", "3.13", "3.14", "3.15"]
 SUPPORTED_CP_TAGS = ["cp311", "cp312", "cp313", "cp314", "cp315"]
-SUPPORTED_RUNNERS = ["ubuntu-24.04", "macos-15", "windows-2025-vs2026"]
+SUPPORTED_RUNNERS = ["ubuntu-24.04", "macos-15", "windows-2025"]
 
 
 def _repo_root() -> Path:
@@ -103,9 +103,13 @@ def test_support_os_matrix_matches_workflow_and_cibuildwheel_targets():
         "macos-15",
         "win_amd64",
         "AMD64",
-        "windows-2025-vs2026",
+        "windows-2025",
     ):
         assert expected in support
+
+    # GitHub is deprecating the Visual Studio 2026 runner labels
+    # (actions/runner-images#15373); windows-2025 names the same image.
+    assert "windows-2025-vs2026" not in support
 
     assert "Apple Silicon only" in support
     assert re.search(r"no macOS Intel or universal2 wheel", support)
