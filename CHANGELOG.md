@@ -59,6 +59,11 @@ wirelog floor and a validated wirelog ref (see
   `max_rows`. (#209)
 
 ### Changed
+- The wheel build and release workflows build and install-test Windows
+  wheels on the `windows-2025` runner instead of `windows-2025-vs2026`.
+  Both name the same Windows Server 2025 image with Visual Studio 2026,
+  and GitHub is deprecating the `-vs2026` label. macOS wheels stay on
+  `macos-15`, which sets the oldest macOS they support.
 - PR CI now tests macOS on the `macos-latest` runner (Apple Silicon,
   currently macOS 26) instead of `macos-15`, whose jobs were often
   cancelled before any runner picked them up. Wheels are still built and
