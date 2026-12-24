@@ -11,7 +11,9 @@ an HTML comment, which the rendered page does not show:
 
 Its blocks are skipped when the loaded libwirelog lacks the capability.
 Names come from `_CAPABILITIES`; an unknown name is an error, so a typo
-can never quietly skip a page.
+can never quietly skip a page. A line that mentions `docs-test:` but is
+not a whole marker line, starting at column 0, is an error too, so a
+misspelled marker never passes as no marker at all.
 
 The extractor is intentionally minimal — fenced ```python``` blocks
 only, no doctest, no special syntax. Each block runs in its own
@@ -46,6 +48,10 @@ _END_RE = re.compile(r"^```\s*$", re.MULTILINE)
 # free-form commentary the test ignores.
 _EXPECTED_RE = re.compile(r"^\s*#\s*expected:\s*([A-Z][A-Za-z0-9_]*)\s*$", re.MULTILINE)
 _REQUIRES_RE = re.compile(r"^<!--\s*docs-test:\s*requires\s+(.*?)\s*-->\s*$", re.MULTILINE)
+# Anything that looks like an attempt at a marker. Every line it finds
+# must be a whole, well-formed marker line, so a misspelled or indented
+# one is an error instead of being read as "no requirements".
+_MARKER_HINT_RE = re.compile(r"docs-tests?\s*:", re.IGNORECASE)
 
 # capability -> (predicate name in `pyrewire._ffi._source`, wirelog floor).
 # The predicate is looked up at call time so tests can monkeypatch it.
@@ -72,8 +78,13 @@ def _page_requirements(text: str) -> tuple[str, ...]:
     """Return the capabilities a page declares, in declaration order.
 
     Raises:
+        ValueError: A line mentions `docs-test:` (in any spelling) but is
+            not a whole `<!-- docs-test: requires ... -->` line.
         LookupError: A declared name is not in `_CAPABILITIES`.
     """
+    for line in text.splitlines():
+        if _MARKER_HINT_RE.search(line) and not _REQUIRES_RE.fullmatch(line):
+            raise ValueError(f"malformed docs-test marker: {line!r}")
     names: list[str] = []
     for match in _REQUIRES_RE.finditer(text):
         for raw in match.group(1).split(","):
@@ -206,9 +217,29 @@ def test_page_requirements_reject_unknown_names(text: str) -> None:
         _page_requirements(text)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "  <!-- docs-test: requires source_visit -->\n",
+        "<!-- docs-test: require source_visit -->\n",
+        "<!-- docs-tests: requires source_visit -->\n",
+        "<!-- Docs-Test: requires source_visit -->\n",
+        "<!-- docs-test: requires source_visit\n",
+        "See <!-- docs-test: requires source_visit --> here.\n",
+        "<!-- docs-test: requires source_visit -->\n<!-- docs-test: skip -->\n",
+    ],
+)
+def test_page_requirements_reject_malformed_markers(text: str) -> None:
+    # A marker the parser does not recognise must not read as "no
+    # requirements": the author would get no feedback (#214).
+    with pytest.raises(ValueError, match="malformed docs-test marker"):
+        _page_requirements(text)
+
+
 def test_every_page_marker_is_known() -> None:
     # Covers pages without python blocks too, where a typo would never
-    # reach `test_semantics_code_block_runs`.
+    # reach `test_semantics_code_block_runs`, and malformed markers,
+    # which `_page_requirements` refuses.
     for page in _semantics_pages():
         _page_requirements(page.read_text(encoding="utf-8"))
 
