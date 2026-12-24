@@ -89,13 +89,18 @@ def test_windows_cibuildwheel_uses_forward_slash_paths():
 def test_wheels_build_matrix_uses_current_hosted_runners():
     wf = yaml.safe_load(_read(".github/workflows/wheels.yml"))
     matrix = wf["jobs"]["build_wheels"]["strategy"]["matrix"]
-    assert matrix["os"] == ["ubuntu-24.04", "macos-15", "windows-2025"]
+    assert matrix["os"] == ["ubuntu-24.04", "xcode-27", "windows-2025"]
 
 
-def test_macos_wheels_still_use_macos_15_runner():
-    wf = yaml.safe_load(_read(".github/workflows/wheels.yml"))
-    matrix = wf["jobs"]["build_wheels"]["strategy"]["matrix"]
-    assert "macos-15" in matrix["os"]
+def test_macos_wheels_pin_their_deployment_target():
+    """The oldest macOS a wheel supports must not follow the runner image.
+
+    The wheels are built on xcode-27 (macOS 27). Without a deployment target
+    the bundled libwirelog would require the macOS of the runner.
+    """
+    pyproject = tomllib.loads(_read("pyproject.toml"))
+    environment = pyproject["tool"]["cibuildwheel"]["macos"]["environment"]
+    assert environment["MACOSX_DEPLOYMENT_TARGET"] == "11.0"
 
 
 def test_wheel_config_comments_do_not_overpromise_macos_arch_support():

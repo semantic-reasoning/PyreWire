@@ -26,12 +26,14 @@ jobs:
       fail-fast: false
       matrix:
         # ubuntu-24.04 produces manylinux_2_28 via cibuildwheel docker.
-        # macos-15 is the stable Apple Silicon runner; PyreWire v1.0
-        # macOS wheels target Apple Silicon arm64.
+        # xcode-27 is the macOS 27 Apple Silicon image with Xcode 27;
+        # PyreWire macOS wheels target Apple Silicon arm64. The oldest
+        # macOS they support comes from MACOSX_DEPLOYMENT_TARGET in
+        # pyproject.toml (11.0), not from the runner.
         # windows-2025 covers MSVC + delvewheel. It is the Windows Server
         # 2025 image with Visual Studio 2026; the windows-2025-vs2026
         # label for the same image is deprecated.
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        os: [ubuntu-24.04, xcode-27, windows-2025]
 
     steps:
       - uses: actions/checkout@v7
@@ -153,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        os: [ubuntu-24.04, xcode-27, windows-2025]
         python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@v7
