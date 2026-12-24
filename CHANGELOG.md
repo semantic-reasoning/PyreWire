@@ -59,6 +59,10 @@ wirelog floor and a validated wirelog ref (see
   `max_rows`. (#209)
 
 ### Changed
+- PR CI now tests macOS on the `macos-latest` runner (Apple Silicon,
+  currently macOS 26) instead of `macos-15`, whose jobs were often
+  cancelled before any runner picked them up. Wheels are still built and
+  install-tested on `macos-15`.
 - The current development pin for bundled and validated wirelog builds
   moves from `v0.72.0` to `v0.73.0` at peeled SHA
   `ab4ca8f5c7110acd897b60bc9da16ea6faf911d3`.
