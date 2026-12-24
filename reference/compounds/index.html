@@ -928,6 +928,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="CompoundArg">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pyrewire.compound.CompoundArg.to_struct" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        to_struct
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1079,97 +1096,97 @@
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/pyrewire/compound.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-40">40</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-41">41</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-42">42</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-43">43</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-44">44</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-45">45</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-46">46</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-47">47</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-48">48</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-49">49</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-50">50</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-51">51</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-52">52</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-53">53</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-54">54</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-55">55</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-56">56</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-57">57</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-58">58</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-59">59</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-60">60</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-61">61</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-62">62</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-63">63</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-64">64</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-65">65</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-66">66</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-67">67</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-68">68</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-69">69</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-70">70</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-71">71</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-72">72</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-73">73</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-74">74</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-75">75</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-76">76</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-77">77</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-78">78</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-79">79</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-80">80</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-81">81</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-82">82</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-83">83</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-84">84</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-85">85</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire.compound.Compound--source--__codelineno-0-40" name="pyrewire.compound.Compound--source--__codelineno-0-40"></a><span class="k">class</span><span class="w"> </span><span class="nc">Compound</span><span class="p">:</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-41" name="pyrewire.compound.Compound--source--__codelineno-0-41"></a><span class="w">    </span><span class="sd">"""Session-local compound handle."""</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-42" name="pyrewire.compound.Compound--source--__codelineno-0-42"></a>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-43" name="pyrewire.compound.Compound--source--__codelineno-0-43"></a>    <span class="vm">__slots__</span> <span class="o">=</span> <span class="p">(</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-44" name="pyrewire.compound.Compound--source--__codelineno-0-44"></a>        <span class="s2">"_session_ref"</span><span class="p">,</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-45" name="pyrewire.compound.Compound--source--__codelineno-0-45"></a>        <span class="s2">"functor"</span><span class="p">,</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-46" name="pyrewire.compound.Compound--source--__codelineno-0-46"></a>        <span class="s2">"arity"</span><span class="p">,</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-47" name="pyrewire.compound.Compound--source--__codelineno-0-47"></a>        <span class="s2">"_handle"</span><span class="p">,</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-48" name="pyrewire.compound.Compound--source--__codelineno-0-48"></a>        <span class="s2">"_invalidated"</span><span class="p">,</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-49" name="pyrewire.compound.Compound--source--__codelineno-0-49"></a>    <span class="p">)</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-50" name="pyrewire.compound.Compound--source--__codelineno-0-50"></a>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-51" name="pyrewire.compound.Compound--source--__codelineno-0-51"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">session</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">functor</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">arity</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">raw_handle</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-52" name="pyrewire.compound.Compound--source--__codelineno-0-52"></a>        <span class="k">if</span> <span class="nb">int</span><span class="p">(</span><span class="n">raw_handle</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-53" name="pyrewire.compound.Compound--source--__codelineno-0-53"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"compound </span><span class="si">{</span><span class="n">functor</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">arity</span><span class="si">}</span><span class="s2"> got a NULL handle from wirelog"</span><span class="p">)</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-54" name="pyrewire.compound.Compound--source--__codelineno-0-54"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_session_ref</span> <span class="o">=</span> <span class="n">weakref</span><span class="o">.</span><span class="n">ref</span><span class="p">(</span><span class="n">session</span><span class="p">)</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-55" name="pyrewire.compound.Compound--source--__codelineno-0-55"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">functor</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">functor</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-56" name="pyrewire.compound.Compound--source--__codelineno-0-56"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">arity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">arity</span><span class="p">)</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-57" name="pyrewire.compound.Compound--source--__codelineno-0-57"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_handle</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">raw_handle</span><span class="p">)</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-58" name="pyrewire.compound.Compound--source--__codelineno-0-58"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_invalidated</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-59" name="pyrewire.compound.Compound--source--__codelineno-0-59"></a>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-60" name="pyrewire.compound.Compound--source--__codelineno-0-60"></a>    <span class="nd">@property</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-61" name="pyrewire.compound.Compound--source--__codelineno-0-61"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">handle</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-62" name="pyrewire.compound.Compound--source--__codelineno-0-62"></a><span class="w">        </span><span class="sd">"""Return the raw `uint64_t` compound handle.</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-63" name="pyrewire.compound.Compound--source--__codelineno-0-63"></a>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-64" name="pyrewire.compound.Compound--source--__codelineno-0-64"></a><span class="sd">        Raises `ValueError` if the owning session has been closed (or</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-65" name="pyrewire.compound.Compound--source--__codelineno-0-65"></a><span class="sd">        garbage-collected), since wirelog's contract says the handle is</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-66" name="pyrewire.compound.Compound--source--__codelineno-0-66"></a><span class="sd">        only valid for the session's lifetime.</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-67" name="pyrewire.compound.Compound--source--__codelineno-0-67"></a><span class="sd">        """</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-68" name="pyrewire.compound.Compound--source--__codelineno-0-68"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_invalidated</span><span class="p">:</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-69" name="pyrewire.compound.Compound--source--__codelineno-0-69"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-70" name="pyrewire.compound.Compound--source--__codelineno-0-70"></a>                <span class="sa">f</span><span class="s2">"compound </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">functor</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">arity</span><span class="si">}</span><span class="s2"> is invalid (explicitly invalidated)"</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-71" name="pyrewire.compound.Compound--source--__codelineno-0-71"></a>            <span class="p">)</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-72" name="pyrewire.compound.Compound--source--__codelineno-0-72"></a>        <span class="n">sess</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session_ref</span><span class="p">()</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-73" name="pyrewire.compound.Compound--source--__codelineno-0-73"></a>        <span class="k">if</span> <span class="n">sess</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">sess</span><span class="p">,</span> <span class="s2">"_closed"</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-74" name="pyrewire.compound.Compound--source--__codelineno-0-74"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-75" name="pyrewire.compound.Compound--source--__codelineno-0-75"></a>                <span class="sa">f</span><span class="s2">"compound </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">functor</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">arity</span><span class="si">}</span><span class="s2"> is invalid (session has been closed)"</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-76" name="pyrewire.compound.Compound--source--__codelineno-0-76"></a>            <span class="p">)</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-77" name="pyrewire.compound.Compound--source--__codelineno-0-77"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_handle</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-78" name="pyrewire.compound.Compound--source--__codelineno-0-78"></a>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-79" name="pyrewire.compound.Compound--source--__codelineno-0-79"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">invalidate</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-80" name="pyrewire.compound.Compound--source--__codelineno-0-80"></a><span class="w">        </span><span class="sd">"""Mark this compound as no-longer-usable. Idempotent."""</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-81" name="pyrewire.compound.Compound--source--__codelineno-0-81"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_invalidated</span> <span class="o">=</span> <span class="kc">True</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-82" name="pyrewire.compound.Compound--source--__codelineno-0-82"></a>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-83" name="pyrewire.compound.Compound--source--__codelineno-0-83"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__repr__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-84" name="pyrewire.compound.Compound--source--__codelineno-0-84"></a>        <span class="n">state</span> <span class="o">=</span> <span class="s2">"invalid"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_invalidated</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"handle=</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_handle</span><span class="si">:</span><span class="s2">#x</span><span class="si">}</span><span class="s2">"</span>
-<a id="pyrewire.compound.Compound--source--__codelineno-0-85" name="pyrewire.compound.Compound--source--__codelineno-0-85"></a>        <span class="k">return</span> <span class="sa">f</span><span class="s2">"Compound(</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">functor</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">arity</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">state</span><span class="si">}</span><span class="s2">)"</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-91"> 91</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-92"> 92</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-93"> 93</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-94"> 94</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-95"> 95</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-96"> 96</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-97"> 97</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-98"> 98</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-99"> 99</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-100">100</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-101">101</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-102">102</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-103">103</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-104">104</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-105">105</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-106">106</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-107">107</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-108">108</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-109">109</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-110">110</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-111">111</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-112">112</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-113">113</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-114">114</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-115">115</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-116">116</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-117">117</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-118">118</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-119">119</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-120">120</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-121">121</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-122">122</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-123">123</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-124">124</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-125">125</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-126">126</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-127">127</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-128">128</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-129">129</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-130">130</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-131">131</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-132">132</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-133">133</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-134">134</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-135">135</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound--source--__codelineno-0-136">136</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire.compound.Compound--source--__codelineno-0-91" name="pyrewire.compound.Compound--source--__codelineno-0-91"></a><span class="k">class</span><span class="w"> </span><span class="nc">Compound</span><span class="p">:</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-92" name="pyrewire.compound.Compound--source--__codelineno-0-92"></a><span class="w">    </span><span class="sd">"""Session-local compound handle."""</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-93" name="pyrewire.compound.Compound--source--__codelineno-0-93"></a>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-94" name="pyrewire.compound.Compound--source--__codelineno-0-94"></a>    <span class="vm">__slots__</span> <span class="o">=</span> <span class="p">(</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-95" name="pyrewire.compound.Compound--source--__codelineno-0-95"></a>        <span class="s2">"_session_ref"</span><span class="p">,</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-96" name="pyrewire.compound.Compound--source--__codelineno-0-96"></a>        <span class="s2">"functor"</span><span class="p">,</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-97" name="pyrewire.compound.Compound--source--__codelineno-0-97"></a>        <span class="s2">"arity"</span><span class="p">,</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-98" name="pyrewire.compound.Compound--source--__codelineno-0-98"></a>        <span class="s2">"_handle"</span><span class="p">,</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-99" name="pyrewire.compound.Compound--source--__codelineno-0-99"></a>        <span class="s2">"_invalidated"</span><span class="p">,</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-100" name="pyrewire.compound.Compound--source--__codelineno-0-100"></a>    <span class="p">)</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-101" name="pyrewire.compound.Compound--source--__codelineno-0-101"></a>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-102" name="pyrewire.compound.Compound--source--__codelineno-0-102"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">session</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">functor</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">arity</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">raw_handle</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-103" name="pyrewire.compound.Compound--source--__codelineno-0-103"></a>        <span class="k">if</span> <span class="nb">int</span><span class="p">(</span><span class="n">raw_handle</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-104" name="pyrewire.compound.Compound--source--__codelineno-0-104"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"compound </span><span class="si">{</span><span class="n">functor</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">arity</span><span class="si">}</span><span class="s2"> got a NULL handle from wirelog"</span><span class="p">)</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-105" name="pyrewire.compound.Compound--source--__codelineno-0-105"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_session_ref</span> <span class="o">=</span> <span class="n">weakref</span><span class="o">.</span><span class="n">ref</span><span class="p">(</span><span class="n">session</span><span class="p">)</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-106" name="pyrewire.compound.Compound--source--__codelineno-0-106"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">functor</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">functor</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-107" name="pyrewire.compound.Compound--source--__codelineno-0-107"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">arity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">arity</span><span class="p">)</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-108" name="pyrewire.compound.Compound--source--__codelineno-0-108"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_handle</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">raw_handle</span><span class="p">)</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-109" name="pyrewire.compound.Compound--source--__codelineno-0-109"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_invalidated</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-110" name="pyrewire.compound.Compound--source--__codelineno-0-110"></a>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-111" name="pyrewire.compound.Compound--source--__codelineno-0-111"></a>    <span class="nd">@property</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-112" name="pyrewire.compound.Compound--source--__codelineno-0-112"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">handle</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-113" name="pyrewire.compound.Compound--source--__codelineno-0-113"></a><span class="w">        </span><span class="sd">"""Return the raw `uint64_t` compound handle.</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-114" name="pyrewire.compound.Compound--source--__codelineno-0-114"></a>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-115" name="pyrewire.compound.Compound--source--__codelineno-0-115"></a><span class="sd">        Raises `ValueError` if the owning session has been closed (or</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-116" name="pyrewire.compound.Compound--source--__codelineno-0-116"></a><span class="sd">        garbage-collected), since wirelog's contract says the handle is</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-117" name="pyrewire.compound.Compound--source--__codelineno-0-117"></a><span class="sd">        only valid for the session's lifetime.</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-118" name="pyrewire.compound.Compound--source--__codelineno-0-118"></a><span class="sd">        """</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-119" name="pyrewire.compound.Compound--source--__codelineno-0-119"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_invalidated</span><span class="p">:</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-120" name="pyrewire.compound.Compound--source--__codelineno-0-120"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-121" name="pyrewire.compound.Compound--source--__codelineno-0-121"></a>                <span class="sa">f</span><span class="s2">"compound </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">functor</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">arity</span><span class="si">}</span><span class="s2"> is invalid (explicitly invalidated)"</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-122" name="pyrewire.compound.Compound--source--__codelineno-0-122"></a>            <span class="p">)</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-123" name="pyrewire.compound.Compound--source--__codelineno-0-123"></a>        <span class="n">sess</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session_ref</span><span class="p">()</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-124" name="pyrewire.compound.Compound--source--__codelineno-0-124"></a>        <span class="k">if</span> <span class="n">sess</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">sess</span><span class="p">,</span> <span class="s2">"_closed"</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-125" name="pyrewire.compound.Compound--source--__codelineno-0-125"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-126" name="pyrewire.compound.Compound--source--__codelineno-0-126"></a>                <span class="sa">f</span><span class="s2">"compound </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">functor</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">arity</span><span class="si">}</span><span class="s2"> is invalid (session has been closed)"</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-127" name="pyrewire.compound.Compound--source--__codelineno-0-127"></a>            <span class="p">)</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-128" name="pyrewire.compound.Compound--source--__codelineno-0-128"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_handle</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-129" name="pyrewire.compound.Compound--source--__codelineno-0-129"></a>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-130" name="pyrewire.compound.Compound--source--__codelineno-0-130"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">invalidate</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-131" name="pyrewire.compound.Compound--source--__codelineno-0-131"></a><span class="w">        </span><span class="sd">"""Mark this compound as no-longer-usable. Idempotent."""</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-132" name="pyrewire.compound.Compound--source--__codelineno-0-132"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_invalidated</span> <span class="o">=</span> <span class="kc">True</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-133" name="pyrewire.compound.Compound--source--__codelineno-0-133"></a>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-134" name="pyrewire.compound.Compound--source--__codelineno-0-134"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__repr__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-135" name="pyrewire.compound.Compound--source--__codelineno-0-135"></a>        <span class="n">state</span> <span class="o">=</span> <span class="s2">"invalid"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_invalidated</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"handle=</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_handle</span><span class="si">:</span><span class="s2">#x</span><span class="si">}</span><span class="s2">"</span>
+<a id="pyrewire.compound.Compound--source--__codelineno-0-136" name="pyrewire.compound.Compound--source--__codelineno-0-136"></a>        <span class="k">return</span> <span class="sa">f</span><span class="s2">"Compound(</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">functor</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">arity</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">state</span><span class="si">}</span><span class="s2">)"</span>
 </code></pre></div></td></tr></table></div>
               </details>
 
@@ -1231,11 +1248,11 @@ only valid for the session's lifetime.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyrewire/compound.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyrewire.compound.Compound.invalidate--source--__codelineno-0-79">79</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound.invalidate--source--__codelineno-0-80">80</a></span>
-<span class="normal"><a href="#pyrewire.compound.Compound.invalidate--source--__codelineno-0-81">81</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire.compound.Compound.invalidate--source--__codelineno-0-79" name="pyrewire.compound.Compound.invalidate--source--__codelineno-0-79"></a><span class="k">def</span><span class="w"> </span><span class="nf">invalidate</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="pyrewire.compound.Compound.invalidate--source--__codelineno-0-80" name="pyrewire.compound.Compound.invalidate--source--__codelineno-0-80"></a><span class="w">    </span><span class="sd">"""Mark this compound as no-longer-usable. Idempotent."""</span>
-<a id="pyrewire.compound.Compound.invalidate--source--__codelineno-0-81" name="pyrewire.compound.Compound.invalidate--source--__codelineno-0-81"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_invalidated</span> <span class="o">=</span> <span class="kc">True</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyrewire.compound.Compound.invalidate--source--__codelineno-0-130">130</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound.invalidate--source--__codelineno-0-131">131</a></span>
+<span class="normal"><a href="#pyrewire.compound.Compound.invalidate--source--__codelineno-0-132">132</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire.compound.Compound.invalidate--source--__codelineno-0-130" name="pyrewire.compound.Compound.invalidate--source--__codelineno-0-130"></a><span class="k">def</span><span class="w"> </span><span class="nf">invalidate</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyrewire.compound.Compound.invalidate--source--__codelineno-0-131" name="pyrewire.compound.Compound.invalidate--source--__codelineno-0-131"></a><span class="w">    </span><span class="sd">"""Mark this compound as no-longer-usable. Idempotent."""</span>
+<a id="pyrewire.compound.Compound.invalidate--source--__codelineno-0-132" name="pyrewire.compound.Compound.invalidate--source--__codelineno-0-132"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_invalidated</span> <span class="o">=</span> <span class="kc">True</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -1269,8 +1286,59 @@ only valid for the session's lifetime.</p>
 
 
 
-        <p>One argument of a compound. <code>value</code> is an <code>int64</code> (intern id for
-<code>STRING</code> columns).</p>
+        <p>One argument of a compound.</p>
+<p><code>value</code> is checked against its column type when the argument is sent
+to wirelog, by <code>to_struct</code> (which <code>make_compound</code> calls before wirelog
+sees anything), with the same rules as a typed row (#223):</p>
+<ul>
+<li>INT64, STRING and the other signed integer types hold
+  <code>-2**63 .. 2**63 - 1</code>. For STRING, <code>value</code> is the intern id.</li>
+<li>UINT32 and UINT64 hold <code>0 .. 2**64 - 1</code>. From <code>2**63</code> up the
+  value is sent as the same 64 bits in wirelog's signed field.</li>
+<li>The narrower width of INT32, UINT32 and BOOL is not checked, by
+  PyreWire or by wirelog: the compound keeps the 64-bit value as
+  given.</li>
+<li>FLOAT is refused: wirelog's <code>make_compound</code> has no float lane.</li>
+<li>A float that names an exact integer (<code>3.0</code>) is accepted; any other
+  float is refused rather than truncated.</li>
+</ul>
+
+
+<p><span class="doc-section-title">Attributes:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td><code><span title="pyrewire.compound.CompoundArg.type">type</span></code></td>
+            <td>
+                  <code><span title="pyrewire._ffi._enums.ColumnType">ColumnType</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The argument's column type.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="pyrewire.compound.CompoundArg.value">value</span></code></td>
+            <td>
+                  <code><span title="pyrewire._core.lanes.LaneInput">LaneInput</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The argument's value: an int, or anything with
+<code>__index__</code>, or a float naming an exact integer.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
 
@@ -1281,8 +1349,7 @@ only valid for the session's lifetime.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/pyrewire/compound.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-28">28</a></span>
-<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-29">29</a></span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-29">29</a></span>
 <span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-30">30</a></span>
 <span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-31">31</a></span>
 <span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-32">32</a></span>
@@ -1290,16 +1357,117 @@ only valid for the session's lifetime.</p>
 <span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-34">34</a></span>
 <span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-35">35</a></span>
 <span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-36">36</a></span>
-<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-37">37</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire.compound.CompoundArg--source--__codelineno-0-28" name="pyrewire.compound.CompoundArg--source--__codelineno-0-28"></a><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-29" name="pyrewire.compound.CompoundArg--source--__codelineno-0-29"></a><span class="k">class</span><span class="w"> </span><span class="nc">CompoundArg</span><span class="p">:</span>
-<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-30" name="pyrewire.compound.CompoundArg--source--__codelineno-0-30"></a><span class="w">    </span><span class="sd">"""One argument of a compound. `value` is an `int64` (intern id for</span>
-<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-31" name="pyrewire.compound.CompoundArg--source--__codelineno-0-31"></a><span class="sd">    `STRING` columns)."""</span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-37">37</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-38">38</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-39">39</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-40">40</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-41">41</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-42">42</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-43">43</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-44">44</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-45">45</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-46">46</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-47">47</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-48">48</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-49">49</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-50">50</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-51">51</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-52">52</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-53">53</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-54">54</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-55">55</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-56">56</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-57">57</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-58">58</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-59">59</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-60">60</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-61">61</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-62">62</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-63">63</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-64">64</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-65">65</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-66">66</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-67">67</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-68">68</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-69">69</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-70">70</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-71">71</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-72">72</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-73">73</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-74">74</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-75">75</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-76">76</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-77">77</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-78">78</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-79">79</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-80">80</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-81">81</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-82">82</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-83">83</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-84">84</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-85">85</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-86">86</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-87">87</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg--source--__codelineno-0-88">88</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire.compound.CompoundArg--source--__codelineno-0-29" name="pyrewire.compound.CompoundArg--source--__codelineno-0-29"></a><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-30" name="pyrewire.compound.CompoundArg--source--__codelineno-0-30"></a><span class="k">class</span><span class="w"> </span><span class="nc">CompoundArg</span><span class="p">:</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-31" name="pyrewire.compound.CompoundArg--source--__codelineno-0-31"></a><span class="w">    </span><span class="sd">"""One argument of a compound.</span>
 <a id="pyrewire.compound.CompoundArg--source--__codelineno-0-32" name="pyrewire.compound.CompoundArg--source--__codelineno-0-32"></a>
-<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-33" name="pyrewire.compound.CompoundArg--source--__codelineno-0-33"></a>    <span class="nb">type</span><span class="p">:</span> <span class="n">ColumnType</span>
-<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-34" name="pyrewire.compound.CompoundArg--source--__codelineno-0-34"></a>    <span class="n">value</span><span class="p">:</span> <span class="nb">int</span>
-<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-35" name="pyrewire.compound.CompoundArg--source--__codelineno-0-35"></a>
-<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-36" name="pyrewire.compound.CompoundArg--source--__codelineno-0-36"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">to_struct</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CompoundArgStruct</span><span class="p">:</span>
-<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-37" name="pyrewire.compound.CompoundArg--source--__codelineno-0-37"></a>        <span class="k">return</span> <span class="n">CompoundArgStruct</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="nb">int</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">type</span><span class="p">),</span> <span class="n">value</span><span class="o">=</span><span class="nb">int</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">value</span><span class="p">))</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-33" name="pyrewire.compound.CompoundArg--source--__codelineno-0-33"></a><span class="sd">    `value` is checked against its column type when the argument is sent</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-34" name="pyrewire.compound.CompoundArg--source--__codelineno-0-34"></a><span class="sd">    to wirelog, by `to_struct` (which `make_compound` calls before wirelog</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-35" name="pyrewire.compound.CompoundArg--source--__codelineno-0-35"></a><span class="sd">    sees anything), with the same rules as a typed row (#223):</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-36" name="pyrewire.compound.CompoundArg--source--__codelineno-0-36"></a>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-37" name="pyrewire.compound.CompoundArg--source--__codelineno-0-37"></a><span class="sd">    - INT64, STRING and the other signed integer types hold</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-38" name="pyrewire.compound.CompoundArg--source--__codelineno-0-38"></a><span class="sd">      ``-2**63 .. 2**63 - 1``. For STRING, `value` is the intern id.</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-39" name="pyrewire.compound.CompoundArg--source--__codelineno-0-39"></a><span class="sd">    - UINT32 and UINT64 hold ``0 .. 2**64 - 1``. From ``2**63`` up the</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-40" name="pyrewire.compound.CompoundArg--source--__codelineno-0-40"></a><span class="sd">      value is sent as the same 64 bits in wirelog's signed field.</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-41" name="pyrewire.compound.CompoundArg--source--__codelineno-0-41"></a><span class="sd">    - The narrower width of INT32, UINT32 and BOOL is not checked, by</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-42" name="pyrewire.compound.CompoundArg--source--__codelineno-0-42"></a><span class="sd">      PyreWire or by wirelog: the compound keeps the 64-bit value as</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-43" name="pyrewire.compound.CompoundArg--source--__codelineno-0-43"></a><span class="sd">      given.</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-44" name="pyrewire.compound.CompoundArg--source--__codelineno-0-44"></a><span class="sd">    - FLOAT is refused: wirelog's `make_compound` has no float lane.</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-45" name="pyrewire.compound.CompoundArg--source--__codelineno-0-45"></a><span class="sd">    - A float that names an exact integer (`3.0`) is accepted; any other</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-46" name="pyrewire.compound.CompoundArg--source--__codelineno-0-46"></a><span class="sd">      float is refused rather than truncated.</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-47" name="pyrewire.compound.CompoundArg--source--__codelineno-0-47"></a>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-48" name="pyrewire.compound.CompoundArg--source--__codelineno-0-48"></a><span class="sd">    Attributes:</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-49" name="pyrewire.compound.CompoundArg--source--__codelineno-0-49"></a><span class="sd">        type: The argument's column type.</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-50" name="pyrewire.compound.CompoundArg--source--__codelineno-0-50"></a><span class="sd">        value: The argument's value: an int, or anything with</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-51" name="pyrewire.compound.CompoundArg--source--__codelineno-0-51"></a><span class="sd">            `__index__`, or a float naming an exact integer.</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-52" name="pyrewire.compound.CompoundArg--source--__codelineno-0-52"></a><span class="sd">    """</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-53" name="pyrewire.compound.CompoundArg--source--__codelineno-0-53"></a>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-54" name="pyrewire.compound.CompoundArg--source--__codelineno-0-54"></a>    <span class="nb">type</span><span class="p">:</span> <span class="n">ColumnType</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-55" name="pyrewire.compound.CompoundArg--source--__codelineno-0-55"></a>    <span class="n">value</span><span class="p">:</span> <span class="n">LaneInput</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-56" name="pyrewire.compound.CompoundArg--source--__codelineno-0-56"></a>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-57" name="pyrewire.compound.CompoundArg--source--__codelineno-0-57"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">to_struct</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CompoundArgStruct</span><span class="p">:</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-58" name="pyrewire.compound.CompoundArg--source--__codelineno-0-58"></a><span class="w">        </span><span class="sd">"""Encode the argument as a `wirelog_compound_arg_t`.</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-59" name="pyrewire.compound.CompoundArg--source--__codelineno-0-59"></a>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-60" name="pyrewire.compound.CompoundArg--source--__codelineno-0-60"></a><span class="sd">        Returns:</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-61" name="pyrewire.compound.CompoundArg--source--__codelineno-0-61"></a><span class="sd">            The struct, with `value` as the signed 64-bit field holds it.</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-62" name="pyrewire.compound.CompoundArg--source--__codelineno-0-62"></a>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-63" name="pyrewire.compound.CompoundArg--source--__codelineno-0-63"></a><span class="sd">        Raises:</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-64" name="pyrewire.compound.CompoundArg--source--__codelineno-0-64"></a><span class="sd">            ValueError: `type` is not a `ColumnType` or is FLOAT, or</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-65" name="pyrewire.compound.CompoundArg--source--__codelineno-0-65"></a><span class="sd">                `value` does not fit in the 64-bit lane of its type, or is</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-66" name="pyrewire.compound.CompoundArg--source--__codelineno-0-66"></a><span class="sd">                a float that does not name an exactly representable</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-67" name="pyrewire.compound.CompoundArg--source--__codelineno-0-67"></a><span class="sd">                integer.</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-68" name="pyrewire.compound.CompoundArg--source--__codelineno-0-68"></a><span class="sd">            TypeError: `value` is a `str` or `bytes`, or is neither</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-69" name="pyrewire.compound.CompoundArg--source--__codelineno-0-69"></a><span class="sd">                integer-like nor float-like.</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-70" name="pyrewire.compound.CompoundArg--source--__codelineno-0-70"></a><span class="sd">        """</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-71" name="pyrewire.compound.CompoundArg--source--__codelineno-0-71"></a>        <span class="k">try</span><span class="p">:</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-72" name="pyrewire.compound.CompoundArg--source--__codelineno-0-72"></a>            <span class="n">column_type</span> <span class="o">=</span> <span class="n">ColumnType</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">type</span><span class="p">)</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-73" name="pyrewire.compound.CompoundArg--source--__codelineno-0-73"></a>        <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-74" name="pyrewire.compound.CompoundArg--source--__codelineno-0-74"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">type</span><span class="si">!r}</span><span class="s2"> is not a valid column type"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-75" name="pyrewire.compound.CompoundArg--source--__codelineno-0-75"></a>        <span class="k">if</span> <span class="n">column_type</span> <span class="o">==</span> <span class="n">ColumnType</span><span class="o">.</span><span class="n">FLOAT</span><span class="p">:</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-76" name="pyrewire.compound.CompoundArg--source--__codelineno-0-76"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-77" name="pyrewire.compound.CompoundArg--source--__codelineno-0-77"></a>                <span class="s2">"a FLOAT compound argument is not supported: wirelog's make_compound "</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-78" name="pyrewire.compound.CompoundArg--source--__codelineno-0-78"></a>                <span class="s2">"has no float lane"</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-79" name="pyrewire.compound.CompoundArg--source--__codelineno-0-79"></a>            <span class="p">)</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-80" name="pyrewire.compound.CompoundArg--source--__codelineno-0-80"></a>        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">)):</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-81" name="pyrewire.compound.CompoundArg--source--__codelineno-0-81"></a>            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-82" name="pyrewire.compound.CompoundArg--source--__codelineno-0-82"></a>                <span class="sa">f</span><span class="s2">"a compound argument value must be an integer, not "</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-83" name="pyrewire.compound.CompoundArg--source--__codelineno-0-83"></a>                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">value</span><span class="si">!r}</span><span class="s2">; for a STRING argument "</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-84" name="pyrewire.compound.CompoundArg--source--__codelineno-0-84"></a>                <span class="sa">f</span><span class="s2">"pass the intern id, from EasySession.intern or Session.seed_intern"</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-85" name="pyrewire.compound.CompoundArg--source--__codelineno-0-85"></a>            <span class="p">)</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-86" name="pyrewire.compound.CompoundArg--source--__codelineno-0-86"></a>        <span class="n">lane</span> <span class="o">=</span> <span class="n">encode_lane</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">column_type</span><span class="p">)</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-87" name="pyrewire.compound.CompoundArg--source--__codelineno-0-87"></a>        <span class="n">signed</span> <span class="o">=</span> <span class="n">lane</span> <span class="o">-</span> <span class="p">(</span><span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="mi">64</span><span class="p">)</span> <span class="k">if</span> <span class="n">lane</span> <span class="o">&gt;</span> <span class="n">INT64_MAX</span> <span class="k">else</span> <span class="n">lane</span>
+<a id="pyrewire.compound.CompoundArg--source--__codelineno-0-88" name="pyrewire.compound.CompoundArg--source--__codelineno-0-88"></a>        <span class="k">return</span> <span class="n">CompoundArgStruct</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="nb">int</span><span class="p">(</span><span class="n">column_type</span><span class="p">),</span> <span class="n">value</span><span class="o">=</span><span class="n">signed</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
               </details>
 
@@ -1315,6 +1483,153 @@ only valid for the session's lifetime.</p>
 
 
 
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="pyrewire.compound.CompoundArg.to_struct" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">to_struct</span>
+
+
+<a href="#pyrewire.compound.CompoundArg.to_struct" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">to_struct</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">CompoundArgStruct</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Encode the argument as a <code>wirelog_compound_arg_t</code>.</p>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="pyrewire._ffi._types.CompoundArgStruct">CompoundArgStruct</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The struct, with <code>value</code> as the signed 64-bit field holds it.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>type</code> is not a <code>ColumnType</code> or is FLOAT, or
+<code>value</code> does not fit in the 64-bit lane of its type, or is
+a float that does not name an exactly representable
+integer.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>value</code> is a <code>str</code> or <code>bytes</code>, or is neither
+integer-like nor float-like.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/pyrewire/compound.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-57">57</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-58">58</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-59">59</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-60">60</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-61">61</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-62">62</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-63">63</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-64">64</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-65">65</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-66">66</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-67">67</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-68">68</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-69">69</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-70">70</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-71">71</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-72">72</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-73">73</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-74">74</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-75">75</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-76">76</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-77">77</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-78">78</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-79">79</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-80">80</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-81">81</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-82">82</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-83">83</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-84">84</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-85">85</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-86">86</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-87">87</a></span>
+<span class="normal"><a href="#pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-88">88</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-57" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-57"></a><span class="k">def</span><span class="w"> </span><span class="nf">to_struct</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CompoundArgStruct</span><span class="p">:</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-58" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-58"></a><span class="w">    </span><span class="sd">"""Encode the argument as a `wirelog_compound_arg_t`.</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-59" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-59"></a>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-60" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-60"></a><span class="sd">    Returns:</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-61" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-61"></a><span class="sd">        The struct, with `value` as the signed 64-bit field holds it.</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-62" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-62"></a>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-63" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-63"></a><span class="sd">    Raises:</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-64" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-64"></a><span class="sd">        ValueError: `type` is not a `ColumnType` or is FLOAT, or</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-65" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-65"></a><span class="sd">            `value` does not fit in the 64-bit lane of its type, or is</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-66" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-66"></a><span class="sd">            a float that does not name an exactly representable</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-67" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-67"></a><span class="sd">            integer.</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-68" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-68"></a><span class="sd">        TypeError: `value` is a `str` or `bytes`, or is neither</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-69" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-69"></a><span class="sd">            integer-like nor float-like.</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-70" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-70"></a><span class="sd">    """</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-71" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-71"></a>    <span class="k">try</span><span class="p">:</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-72" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-72"></a>        <span class="n">column_type</span> <span class="o">=</span> <span class="n">ColumnType</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">type</span><span class="p">)</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-73" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-73"></a>    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-74" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-74"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">type</span><span class="si">!r}</span><span class="s2"> is not a valid column type"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-75" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-75"></a>    <span class="k">if</span> <span class="n">column_type</span> <span class="o">==</span> <span class="n">ColumnType</span><span class="o">.</span><span class="n">FLOAT</span><span class="p">:</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-76" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-76"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-77" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-77"></a>            <span class="s2">"a FLOAT compound argument is not supported: wirelog's make_compound "</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-78" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-78"></a>            <span class="s2">"has no float lane"</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-79" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-79"></a>        <span class="p">)</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-80" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-80"></a>    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">)):</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-81" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-81"></a>        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-82" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-82"></a>            <span class="sa">f</span><span class="s2">"a compound argument value must be an integer, not "</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-83" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-83"></a>            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">value</span><span class="si">!r}</span><span class="s2">; for a STRING argument "</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-84" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-84"></a>            <span class="sa">f</span><span class="s2">"pass the intern id, from EasySession.intern or Session.seed_intern"</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-85" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-85"></a>        <span class="p">)</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-86" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-86"></a>    <span class="n">lane</span> <span class="o">=</span> <span class="n">encode_lane</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">column_type</span><span class="p">)</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-87" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-87"></a>    <span class="n">signed</span> <span class="o">=</span> <span class="n">lane</span> <span class="o">-</span> <span class="p">(</span><span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="mi">64</span><span class="p">)</span> <span class="k">if</span> <span class="n">lane</span> <span class="o">&gt;</span> <span class="n">INT64_MAX</span> <span class="k">else</span> <span class="n">lane</span>
+<a id="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-88" name="pyrewire.compound.CompoundArg.to_struct--source--__codelineno-0-88"></a>    <span class="k">return</span> <span class="n">CompoundArgStruct</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="nb">int</span><span class="p">(</span><span class="n">column_type</span><span class="p">),</span> <span class="n">value</span><span class="o">=</span><span class="n">signed</span><span class="p">)</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
 
 
 

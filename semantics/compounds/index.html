@@ -635,6 +635,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#argument-values" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Argument values
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#string-columns" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1128,6 +1139,57 @@ undefined behaviour on the C side; PyreWire's
 <p><code>CompoundSaturatedError</code> is <strong>not</strong> retryable — it signals that the
 session has consumed every available epoch slot. Restart the session
 or reduce the rate at which compounds are created.</p>
+<h2 id="argument-values">Argument values<a class="headerlink" href="#argument-values" title="Permanent link">&para;</a></h2>
+<p><code>make_compound</code> checks every
+<a class="autorefs autorefs-internal" title="pyrewire.compound.CompoundArg
+
+
+  
+      dataclass
+  " href="../../reference/compounds/#pyrewire.compound.CompoundArg"><code>CompoundArg</code></a> before it calls wirelog,
+so a refused argument creates no compound. The rules are the ones typed
+rows follow:</p>
+<table>
+<thead>
+<tr>
+<th><code>type</code></th>
+<th>Accepted <code>value</code></th>
+<th>Otherwise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>INT64</code>, <code>STRING</code>, <code>INT32</code>, <code>BOOL</code> and other signed types</td>
+<td><code>-2**63 .. 2**63 - 1</code></td>
+<td><code>ValueError</code></td>
+</tr>
+<tr>
+<td><code>UINT32</code>, <code>UINT64</code></td>
+<td><code>0 .. 2**64 - 1</code></td>
+<td><code>ValueError</code></td>
+</tr>
+<tr>
+<td><code>FLOAT</code></td>
+<td>nothing</td>
+<td><code>ValueError</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>From <code>2**63</code> up, an unsigned value is sent as the same 64 bits in
+  wirelog's signed field, so anything that reads it back as signed sees
+  a negative number.</li>
+<li>The narrower width of <code>INT32</code>, <code>UINT32</code> and <code>BOOL</code> is not checked,
+  by PyreWire or by wirelog: unlike a row, the compound keeps the 64-bit
+  value as given, so <code>CompoundArg(ColumnType.INT32, 2**40)</code> is stored
+  as <code>2**40</code>.</li>
+<li>wirelog's <code>make_compound</code> has no float lane and refuses a <code>FLOAT</code>
+  argument. PyreWire raises <code>ValueError</code> before calling it.</li>
+<li>A float that names an exact integer, such as <code>3.0</code>, is accepted. Any
+  other float raises <code>ValueError</code> rather than being truncated.</li>
+<li>A <code>str</code> or <code>bytes</code> value raises <code>TypeError</code>; see
+  <a href="#string-columns">String columns</a>.</li>
+</ul>
 <h2 id="string-columns">String columns<a class="headerlink" href="#string-columns" title="Permanent link">&para;</a></h2>
 <p>For <code>STRING</code>-typed compound arguments, pass the <strong>intern id</strong> of the
 string, not the string itself. With <code>EasySession</code>, intern through
