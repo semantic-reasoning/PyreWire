@@ -59,6 +59,14 @@ wirelog floor and a validated wirelog ref (see
   `max_rows`. (#209)
 
 ### Changed
+- The interrupt tests that stop a free at every bytecode now run each in
+  its own Python process (the `own_process` marker in
+  `tests/conftest.py`). They leak a session or an executor by design each
+  time the signal lands in its owner; together they left about 30 GB
+  reserved in the pytest process, which Windows commits, and brought the
+  Windows runners close to their commit limit. The pytest process now keeps
+  about 0.5 GB of that, and on Linux `tests/test_interrupts.py` fails if it
+  leaves more than 1 GB. (#250)
 - The wheel build and release workflows build and install-test macOS
   wheels on the `xcode-27` runner (Apple Silicon, macOS 27 with Xcode 27)
   instead of `macos-15`. `MACOSX_DEPLOYMENT_TARGET` is now pinned to 11.0

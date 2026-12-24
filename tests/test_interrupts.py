@@ -13,6 +13,7 @@ import copy
 import ctypes
 import gc
 import operator
+import os
 import pickle
 import signal
 import sys
@@ -59,6 +60,47 @@ class Handled(Exception):
 
 def _raise_handled(_signum: int, _frame: Any) -> None:
     raise Handled
+
+
+# What the tests of this module may leave allocated in the pytest process. The
+# tests that leak more run in their own process (`own_process`, #250).
+VM_BUDGET_MB = 1024
+
+
+def _vm_size_mb() -> int | None:
+    """The reserved virtual memory of this process, where Linux reports it."""
+    try:
+        with open("/proc/self/status", encoding="ascii") as status:
+            for line in status:
+                if line.startswith("VmSize:"):
+                    return int(line.split()[1]) // 1024
+    except OSError:
+        pass
+    return None
+
+
+@pytest.fixture(autouse=True, scope="module")
+def vm_budget() -> Iterator[None]:
+    """Fail if the module leaves more than `VM_BUDGET_MB` reserved.
+
+    Windows commits what a leaked session or executor reserves, so a leak that
+    is harmless on Linux can exhaust a Windows runner; Linux reports it here.
+    The first session starts wirelog's worker threads, so start one first.
+    A child that runs one `own_process` test is expected to leak, and has no
+    later tests to harm.
+    """
+    if os.environ.get("PYREWIRE_TEST_IN_OWN_PROCESS"):  # see tests/conftest.py
+        yield
+        return
+    with EasySession(SRC) as session:
+        session.step()
+    before = _vm_size_mb()
+    yield
+    after = _vm_size_mb()
+    if before is not None and after is not None:
+        assert (
+            after - before <= VM_BUDGET_MB
+        ), f"{after - before} MB left reserved; mark the leaking test own_process"
 
 
 @pytest.fixture(autouse=True)
@@ -966,6 +1008,7 @@ def test_an_interrupted_close_frees_once(monkeypatch, freed, kind, after):
         assert len(freed["wirelog_program_free"]) == 1
 
 
+@pytest.mark.own_process  # leaks up to 2 GB, see tests/conftest.py
 @pytest.mark.parametrize("kind", CLOSES)
 def test_close_frees_at_most_once_when_interrupted_at_any_bytecode(reports, freed, kind):
     make, free, _ = CLOSES[kind]
@@ -1380,6 +1423,7 @@ def test_a_closed_program_lends_to_no_one():
     assert owner._users == 0
 
 
+@pytest.mark.own_process  # leaks up to 2 GB, see tests/conftest.py
 @pytest.mark.parametrize("kind", BORROWERS)
 def test_the_program_is_freed_last_when_creation_is_interrupted(reports, free_order, kind):
     """Also when the object is closed while the traceback still holds a local."""
@@ -1415,6 +1459,7 @@ def test_the_program_is_freed_last_when_creation_is_interrupted(reports, free_or
     assert position > 10
 
 
+@pytest.mark.own_process  # leaks up to 2 GB, see tests/conftest.py
 @pytest.mark.parametrize("closed_first", [False, True])
 @pytest.mark.parametrize("kind", BORROWERS)
 def test_the_program_is_freed_last_when_del_is_interrupted(reports, free_order, kind, closed_first):
@@ -1437,6 +1482,7 @@ def test_the_program_is_freed_last_when_del_is_interrupted(reports, free_order, 
     assert position > 10
 
 
+@pytest.mark.own_process  # leaks up to 2 GB, see tests/conftest.py
 @pytest.mark.parametrize("kind", BORROWERS)
 def test_the_program_is_freed_last_when_a_cycle_is_interrupted(reports, free_order, kind):
     make, _user = BORROWERS[kind]
@@ -1658,6 +1704,7 @@ def _free_from_another_thread(borrower: Any) -> bool:
     return taken == [True]
 
 
+@pytest.mark.own_process  # leaks up to 2 GB, see tests/conftest.py
 @pytest.mark.parametrize("then", ["close", "gc"])
 @pytest.mark.parametrize("kind", UNLOCKED)
 def test_an_interrupted_free_leaves_the_program_freeable(reports, free_order, kind, then):
