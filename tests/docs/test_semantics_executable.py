@@ -11,9 +11,10 @@ an HTML comment, which the rendered page does not show:
 
 Its blocks are skipped when the loaded libwirelog lacks the capability.
 Names come from `_CAPABILITIES`; an unknown name is an error, so a typo
-can never quietly skip a page. A line that mentions `docs-test:` but is
-not a whole marker line, starting at column 0, is an error too, so a
-misspelled marker never passes as no marker at all.
+can never quietly skip a page. A line that looks like an attempt at a
+marker (`_MARKER_HINT_RE`) but is not a whole marker line, starting at
+column 0, is an error too, so a misspelled marker never passes as no
+marker at all.
 
 The extractor is intentionally minimal — fenced ```python``` blocks
 only, no doctest, no special syntax. Each block runs in its own
@@ -53,10 +54,17 @@ _END_RE = re.compile(r"^```\s*$", re.MULTILINE)
 # free-form commentary the test ignores.
 _EXPECTED_RE = re.compile(r"^\s*#\s*expected:\s*([A-Z][A-Za-z0-9_]*)\s*$", re.MULTILINE)
 _REQUIRES_RE = re.compile(r"^<!--\s*docs-test:\s*requires\s+(.*?)\s*-->\s*$", re.MULTILINE)
-# Anything that looks like an attempt at a marker. Every line it finds
-# must be a whole, well-formed marker line, so a misspelled or indented
-# one is an error instead of being read as "no requirements".
-_MARKER_HINT_RE = re.compile(r"docs-tests?\s*:", re.IGNORECASE)
+# Anything that looks like an attempt at a marker: a comment that opens
+# with a marker name, or a marker name followed by a colon, in any of
+# the spellings doc/docs, test/tests and `-`, `_`, ` ` or nothing between.
+# Every line it finds must be a whole, well-formed marker line, so a
+# misspelled or indented one is an error instead of being read as "no
+# requirements". Prose that only mentions "the docs test" is left alone.
+_MARKER_NAME = r"docs?[-_ ]?tests?"
+_MARKER_HINT_RE = re.compile(
+    rf"<!--\s*{_MARKER_NAME}\b|\b{_MARKER_NAME}\s*:",
+    re.IGNORECASE,
+)
 
 # capability -> (predicate name in `pyrewire._ffi._source`, wirelog floor).
 # The predicate is looked up at call time so tests can monkeypatch it. The
@@ -84,8 +92,9 @@ def _page_requirements(text: str) -> tuple[str, ...]:
     """Return the capabilities a page declares, in declaration order.
 
     Raises:
-        ValueError: A line mentions `docs-test:` (in any spelling) but is
-            not a whole `<!-- docs-test: requires ... -->` line.
+        ValueError: A line looks like an attempt at a marker, such as
+            `<!-- doc-test requires ... -->`, but is not a whole
+            `<!-- docs-test: requires ... -->` line.
         LookupError: A declared name is not in `_CAPABILITIES`.
     """
     for line in text.splitlines():
@@ -233,6 +242,11 @@ def test_page_requirements_reject_unknown_names(text: str) -> None:
         "<!-- docs-test: requires source_visit\n",
         "See <!-- docs-test: requires source_visit --> here.\n",
         "<!-- docs-test: requires source_visit -->\n<!-- docs-test: skip -->\n",
+        "<!-- doc-test: requires source_visit -->\n",
+        "<!-- docs_test: requires source_visit -->\n",
+        "<!-- docs test: requires source_visit -->\n",
+        "<!-- docs-test requires source_visit -->\n",
+        "<!--docstest requires source_visit-->\n",
     ],
 )
 def test_page_requirements_reject_malformed_markers(text: str) -> None:
@@ -240,6 +254,20 @@ def test_page_requirements_reject_malformed_markers(text: str) -> None:
     # requirements": the author would get no feedback (#214).
     with pytest.raises(ValueError, match="malformed docs-test marker"):
         _page_requirements(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The docs test runs every block on this page.\n",
+        "Run `pytest tests/docs` to check the docs; tests: none needed.\n",
+        "<!-- a plain comment about documentation tests -->\n",
+    ],
+)
+def test_page_requirements_ignore_prose_about_docs_tests(text: str) -> None:
+    # Only a comment that opens with a marker name, or a marker name
+    # followed by a colon, counts as an attempt at a marker.
+    assert _page_requirements(text) == ()
 
 
 def test_every_page_marker_is_known() -> None:
