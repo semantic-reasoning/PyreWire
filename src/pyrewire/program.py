@@ -57,6 +57,33 @@ class Stratum:
     is_recursive: bool
 
 
+def _read_schema(handle: ProgramHandle, relation: str) -> Schema | None:
+    """Read the schema of `relation` from the wirelog program at `handle`.
+
+    `handle` must point to a program that is not freed; it may be one that
+    was closed but is still borrowed, as by a `pyrewire.batch.Result`.
+    """
+    ptr = LIB.wirelog_program_get_schema(handle, relation.encode("utf-8"))
+    if not ptr:
+        return None
+    s = ptr.contents
+    cols = tuple(
+        Column(
+            name=s.columns[i].name.decode() if s.columns[i].name else "",
+            type=ColumnType(s.columns[i].type),
+            compound_kind=CompoundKind(s.columns[i].compound_kind),
+            compound_functor_id=int(s.columns[i].compound_functor_id),
+            compound_arity=int(s.columns[i].compound_arity),
+            compound_inline_col_offset=int(s.columns[i].compound_inline_col_offset),
+        )
+        for i in range(int(s.column_count))
+    )
+    return Schema(
+        relation=s.relation_name.decode() if s.relation_name else relation,
+        columns=cols,
+    )
+
+
 class Program:
     """Owns a parsed wirelog program. Use as a context manager."""
 
@@ -104,25 +131,7 @@ class Program:
     def schema(self, relation: str) -> Schema | None:
         """Return the `Schema` of a declared relation, or `None` if no
         such relation exists in the program."""
-        ptr = LIB.wirelog_program_get_schema(self._handle, relation.encode("utf-8"))
-        if not ptr:
-            return None
-        s = ptr.contents
-        cols = tuple(
-            Column(
-                name=s.columns[i].name.decode() if s.columns[i].name else "",
-                type=ColumnType(s.columns[i].type),
-                compound_kind=CompoundKind(s.columns[i].compound_kind),
-                compound_functor_id=int(s.columns[i].compound_functor_id),
-                compound_arity=int(s.columns[i].compound_arity),
-                compound_inline_col_offset=int(s.columns[i].compound_inline_col_offset),
-            )
-            for i in range(int(s.column_count))
-        )
-        return Schema(
-            relation=s.relation_name.decode() if s.relation_name else relation,
-            columns=cols,
-        )
+        return _read_schema(self._handle, relation)
 
     def stratum_count(self) -> int:
         return int(LIB.wirelog_program_get_stratum_count(self._handle))
@@ -247,9 +256,10 @@ class Program:
     def close(self) -> None:
         """Free the program. Its methods raise `ExecError` from now on.
 
-        If a `Session` or the executor of a `BatchProgram` still uses it,
-        wirelog's program is freed when the last of them is closed or garbage
-        collected. Calls on them raise `ExecError` until then.
+        If a `Session`, the executor of a `BatchProgram` or a
+        `pyrewire.batch.Result` still uses it, wirelog's program is freed when
+        the last of them is closed or garbage collected. Calls on the sessions
+        and executors raise `ExecError` until then; a result keeps working.
         """
         self._closed = True  # first, so an interrupted close() refuses further calls
         self._owned.free()
