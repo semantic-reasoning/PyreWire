@@ -65,3 +65,18 @@ def test_each_parametrization_runs_alone(pytester):
         "    assert SEEN == [n]\n",
     )
     result.assert_outcomes(passed=2)
+
+
+def test_a_marked_test_runs_without_pytest_cov(pytester, monkeypatch):
+    """`--no-cov` only exists with pytest-cov, which is a dev extra.
+
+    Disabling plugin autoload keeps pytest-cov out of the child too, as if it
+    were not installed.
+    """
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    pytester.makeconftest(CONFTEST.read_text(encoding="utf-8"))
+    pytester.makepyfile(
+        test_inner="import pytest\n\n@pytest.mark.own_process\ndef test_passes():\n    pass\n"
+    )
+    result = pytester.runpytest_subprocess("-p", "no:cacheprovider", "-o", "addopts=")
+    result.assert_outcomes(passed=1)
