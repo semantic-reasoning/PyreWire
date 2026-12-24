@@ -33,22 +33,24 @@ def pytest_configure(config: pytest.Config) -> None:
     )
 
 
+def _has_pytest_cov(config: pytest.Config) -> bool:
+    # pytest-cov is a dev extra; without it, `--no-cov` is an unknown option.
+    return config.pluginmanager.hasplugin("pytest_cov")
+
+
 def _measures_coverage(config: pytest.Config) -> bool:
-    return bool(config.getoption("cov_source", None)) and not config.getoption("no_cov", False)
+    return (
+        _has_pytest_cov(config)
+        and bool(config.getoption("cov_source", None))
+        and not config.getoption("no_cov", False)
+    )
 
 
 def _child_command(item: pytest.Function) -> list[str]:
-    pytest_args = [
-        "-m",
-        "pytest",
-        "-q",
-        "-p",
-        "no:cacheprovider",
-        "-o",
-        "addopts=",
-        "--no-cov",
-        item.nodeid,
-    ]
+    pytest_args = ["-m", "pytest", "-q", "-p", "no:cacheprovider", "-o", "addopts="]
+    if _has_pytest_cov(item.config):
+        pytest_args.append("--no-cov")
+    pytest_args.append(item.nodeid)
     if not _measures_coverage(item.config):
         return [sys.executable, *pytest_args]
     # Parallel data files next to the parent's, which pytest-cov combines.
