@@ -97,7 +97,10 @@ before-all = """
   brew install ninja meson pkg-config && \
   WIRELOG_PREFIX=$HOME/wirelog-install bash {project}/scripts/build_wirelog.sh
 """
-environment = { WIRELOG_VERSION = "ab4ca8f5c7110acd897b60bc9da16ea6faf911d3", WIRELOG_PREFIX = "$HOME/wirelog-install", WIRELOG_LIB = "$HOME/wirelog-install/lib/libwirelog.1.dylib", DYLD_LIBRARY_PATH = "$HOME/wirelog-install/lib" }
+# MACOSX_DEPLOYMENT_TARGET is cibuildwheel's arm64 default, set here so the
+# oldest macOS the wheels (and the libwirelog built in before-all) support
+# does not depend on the runner image.
+environment = { WIRELOG_VERSION = "ab4ca8f5c7110acd897b60bc9da16ea6faf911d3", WIRELOG_PREFIX = "$HOME/wirelog-install", WIRELOG_LIB = "$HOME/wirelog-install/lib/libwirelog.1.dylib", DYLD_LIBRARY_PATH = "$HOME/wirelog-install/lib", MACOSX_DEPLOYMENT_TARGET = "11.0" }
 # `delocate` is macOS's auditwheel equivalent — copies the dylib into
 # the wheel and rewrites install names so the bundled copy wins.
 repair-wheel-command = "DYLD_LIBRARY_PATH=$HOME/wirelog-install/lib delocate-wheel --require-archs {delocate_archs} -w {dest_dir} -v {wheel}"

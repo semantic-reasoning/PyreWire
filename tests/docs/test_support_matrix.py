@@ -15,7 +15,7 @@ yaml = pytest.importorskip("yaml")
 PINNED_WIRELOG_SHA = "ab4ca8f5c7110acd897b60bc9da16ea6faf911d3"
 SUPPORTED_PYTHONS = ["3.11", "3.12", "3.13", "3.14", "3.15"]
 SUPPORTED_CP_TAGS = ["cp311", "cp312", "cp313", "cp314", "cp315"]
-SUPPORTED_RUNNERS = ["ubuntu-24.04", "macos-15", "windows-2025"]
+SUPPORTED_RUNNERS = ["ubuntu-24.04", "xcode-27", "windows-2025"]
 
 
 def _repo_root() -> Path:
@@ -100,7 +100,8 @@ def test_support_os_matrix_matches_workflow_and_cibuildwheel_targets():
         "x86_64",
         "ubuntu-24.04",
         "arm64",
-        "macos-15",
+        "xcode-27",
+        "macOS 11.0",
         "win_amd64",
         "AMD64",
         "windows-2025",
