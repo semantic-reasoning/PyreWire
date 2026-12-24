@@ -85,6 +85,33 @@ with Session(prog) as s:
 session has consumed every available epoch slot. Restart the session
 or reduce the rate at which compounds are created.
 
+## Argument values
+
+`make_compound` checks every
+[`CompoundArg`][pyrewire.compound.CompoundArg] before it calls wirelog,
+so a refused argument creates no compound. The rules are the ones typed
+rows follow:
+
+| `type` | Accepted `value` | Otherwise |
+|---|---|---|
+| `INT64`, `STRING`, `INT32`, `BOOL` and other signed types | `-2**63 .. 2**63 - 1` | `ValueError` |
+| `UINT32`, `UINT64` | `0 .. 2**64 - 1` | `ValueError` |
+| `FLOAT` | nothing | `ValueError` |
+
+- From `2**63` up, an unsigned value is sent as the same 64 bits in
+  wirelog's signed field, so anything that reads it back as signed sees
+  a negative number.
+- The narrower width of `INT32`, `UINT32` and `BOOL` is not checked,
+  by PyreWire or by wirelog: unlike a row, the compound keeps the 64-bit
+  value as given, so `CompoundArg(ColumnType.INT32, 2**40)` is stored
+  as `2**40`.
+- wirelog's `make_compound` has no float lane and refuses a `FLOAT`
+  argument. PyreWire raises `ValueError` before calling it.
+- A float that names an exact integer, such as `3.0`, is accepted. Any
+  other float raises `ValueError` rather than being truncated.
+- A `str` or `bytes` value raises `TypeError`; see
+  [String columns](#string-columns).
+
 ## String columns
 
 For `STRING`-typed compound arguments, pass the **intern id** of the

@@ -182,6 +182,20 @@ wirelog floor and a validated wirelog ref (see
   `Fraction(10**400)` in an integer column. Object and string arrays and
   infinities in a list raise `ValueError` instead of `OverflowError`.
   (#223)
+- `make_compound` on `EasySession` and `Session` raises `ValueError`, and
+  creates no compound, for a `CompoundArg` value that does not fit in the
+  64-bit lane of its type: `-2**63 .. 2**63 - 1` for signed and STRING
+  arguments, `0 .. 2**64 - 1` for UINT32 and UINT64. Before, the value
+  was cut to its low 64 bits without an error, so `2**64 + 7` made the
+  compound `f(7)`. A float that does not name an exact integer, such as
+  `2.9`, raises `ValueError` instead of being truncated to `2`. A FLOAT
+  argument raises `ValueError` instead of wirelog's bare `ExecError`, and
+  an unknown column type raises `ValueError`. The width of INT32, UINT32
+  and BOOL is still not checked, by PyreWire or by wirelog.
+  Some values that worked before are refused. `-1` for a UINT32 or UINT64
+  argument raises `ValueError`; pass `2**64 - 1` for all ones. A `str` or
+  `bytes` value such as `"5"`, and an object with only `__int__`, raise
+  `TypeError`. See the Compounds semantics page. (#226)
 - An I/O adapter whose `read()` returns a row or cell that cannot be
   loaded makes the load fail with `WirelogIOError`. Before, the load
   succeeded with an empty relation, so the valid rows were lost too, and
