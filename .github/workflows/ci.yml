@@ -48,9 +48,9 @@ jobs:
         # the architecture the macOS wheels target. Jobs on macos-15, and
         # later on macos-latest (macOS 26), often waited for a runner until
         # they were cancelled, so PR CI uses this GA image instead. Its tool
-        # cache has Python 3.11 to 3.15. wheels.yml and release.yml still build
-        # and install-test the wheels on macos-15, which sets the oldest
-        # macOS they support. Intel macOS is not tested.
+        # cache has Python 3.11 to 3.15. The oldest macOS the wheels support
+        # comes from MACOSX_DEPLOYMENT_TARGET, not from this runner. Intel
+        # macOS is not supported and not tested.
         # windows-latest is currently the Windows Server 2025 image with
         # Visual Studio 2026, the same image as the windows-2025-vs2026
         # label wheels.yml builds on (GitHub is deprecating that label).
