@@ -1522,20 +1522,32 @@ def test_a_cycle_through_a_result_frees_the_program_last(free_order):
     assert "wirelog_program_free" in free_order
 
 
-@pytest.mark.parametrize("closed_first", [False, True])
-def test_the_program_is_freed_last_when_del_of_a_result_is_interrupted(
-    reports, free_order, closed_first
-):
+def _closed_batch_and_result() -> list[Any]:
+    """A result that alone holds its program, as its batch is closed.
+
+    The interrupt tests below are about the result. An interrupt in the free
+    of an executor leaks it, and an evaluated executor reserves about 128 MB.
+    Leaving the executor in reach of the interrupt mostly adds such leaks, on
+    the executor path that `test_the_program_is_freed_last_when_del_is_interrupted`
+    covers, and enough of them exhaust the commit limit of a Windows runner,
+    which fails the later tests. What this gives up is an interrupt while two
+    borrowers hold the program; the finalizer order tests above cover that
+    case without one.
+    """
+    batch, _ = objs = _batch_and_result()
+    batch.close()
+    return objs
+
+
+def test_the_program_is_freed_last_when_del_of_a_result_is_interrupted(reports, free_order):
     _interrupt_at(10**9, Program.from_string(SRC).close)
     position = 0
     found = True
     while found:
         position += 1
         free_order.clear()
-        refs = _batch_and_result()
+        refs = _closed_batch_and_result()
         owners = _result_owners(refs)
-        if closed_first:
-            refs[0].close()  # the result alone holds the program now
         found, may_leak = _interrupt_at(position, refs.clear)
         gc.collect()
         assert _program_last(free_order), f"{free_order} at bytecode {position}"
@@ -1553,7 +1565,7 @@ def test_the_program_is_freed_last_when_a_cycle_through_a_result_is_interrupted(
     while found:
         position += 1
         free_order.clear()
-        objs = _batch_and_result()
+        objs = _closed_batch_and_result()
         owners = _result_owners(objs)
         objs[1].me = objs[0].program.me = objs
         del objs
