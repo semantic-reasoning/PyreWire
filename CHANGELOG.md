@@ -67,6 +67,9 @@ wirelog floor and a validated wirelog ref (see
   `windows-2025-vs2026`. Both currently name the same Windows Server
   2025 image with Visual Studio 2026, and GitHub is deprecating the
   `-vs2026` label.
+- PR CI now runs its lint job and Linux tests on `ubuntu-26.04` instead
+  of `ubuntu-24.04`. Linux wheels are still built on `ubuntu-24.04` in
+  the `manylinux_2_28` container.
 - The current development pin for bundled and validated wirelog builds
   moves from `v0.72.0` to `v0.73.0` at peeled SHA
   `ab4ca8f5c7110acd897b60bc9da16ea6faf911d3`.
