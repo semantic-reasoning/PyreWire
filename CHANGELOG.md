@@ -63,6 +63,10 @@ wirelog floor and a validated wirelog ref (see
   currently macOS 26) instead of `macos-15`, whose jobs were often
   cancelled before any runner picked them up. Wheels are still built and
   install-tested on `macos-15`.
+- PR CI now tests Windows on `windows-latest` instead of
+  `windows-2025-vs2026`. Both currently name the same Windows Server
+  2025 image with Visual Studio 2026, and GitHub is deprecating the
+  `-vs2026` label.
 - The current development pin for bundled and validated wirelog builds
   moves from `v0.72.0` to `v0.73.0` at peeled SHA
   `ab4ca8f5c7110acd897b60bc9da16ea6faf911d3`.

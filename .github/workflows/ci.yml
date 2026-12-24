@@ -50,10 +50,12 @@ jobs:
         # current GA image instead. wheels.yml and release.yml still build
         # and install-test the wheels on macos-15, which sets the oldest
         # macOS they support. Intel macOS is not tested.
-        # windows-2025-vs2026 covers the MSVC toolchain that wheels.yml already
-        # exercises via cibuildwheel; this matrix entry catches MSVC
-        # regressions on every PR instead of only at tag time.
-        os: [ubuntu-24.04, macos-latest, windows-2025-vs2026]
+        # windows-latest is currently the Windows Server 2025 image with
+        # Visual Studio 2026, the same image as the windows-2025-vs2026
+        # label wheels.yml builds on (GitHub is deprecating that label).
+        # This entry catches MSVC regressions on every PR instead of only
+        # at tag time.
+        os: [ubuntu-24.04, macos-latest, windows-latest]
         python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     env:
       # WIRELOG_VERSION here is the exact wirelog ref CI builds against.
