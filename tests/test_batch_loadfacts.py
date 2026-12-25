@@ -4,8 +4,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from pyrewire._core.errors import ExecError, WirelogError
@@ -38,7 +36,7 @@ def test_load_all_facts_runs_without_error():
         bp.evaluate().close()
 
 
-def test_load_input_files_runs(tmp_path: Path):
+def test_load_input_files_runs():
     """Programs with no `.input` directives are a no-op."""
     src = ".decl x(a: int32)\nx(1).\n"
     with BatchProgram.from_string(src) as bp:
