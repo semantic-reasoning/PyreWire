@@ -360,7 +360,7 @@ def test_relation_raises_when_the_program_closed_before_the_result_borrowed_it(m
     assert owner.value is None and owner._users == 0
 
 
-def test_cardinality_is_zero_for_unknown_relation(tmp_path: Path):
+def test_cardinality_is_zero_for_unknown_relation():
     """An unknown relation has cardinality 0."""
     with BatchProgram.from_string(".decl x(a: int32)\n") as bp:
         res = bp.evaluate()
