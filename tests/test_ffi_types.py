@@ -160,10 +160,10 @@ def test_compound_arg_struct_round_trip():
 
 
 def test_io_adapter_struct_abi_version():
-    """The ABI-version constant must match what wirelog 0.40+ accepts."""
-    assert WIRELOG_IO_ABI_VERSION == 2
+    """The ABI-version constant must match what wirelog 0.74.0 accepts."""
+    assert WIRELOG_IO_ABI_VERSION == 3
     a = IOAdapterStruct(abi_version=WIRELOG_IO_ABI_VERSION)
-    assert a.abi_version == 2
+    assert a.abi_version == 3
 
 
 def test_io_adapter_struct_field_order():

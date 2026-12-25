@@ -213,7 +213,7 @@ SourceRowFn = ctypes.CFUNCTYPE(
 )
 
 
-# --- wirelog_io_adapter_t (ABI version 2) ----------------------------------
+# --- wirelog_io_adapter_t (ABI version 3) ----------------------------------
 #
 # The adapter struct stores function pointers using a fixed CFUNCTYPE
 # signature documented in `wirelog/io/io_adapter.h`. The struct must remain
@@ -254,7 +254,10 @@ class IOAdapterStruct(ctypes.Structure):
     ]
 
 
-WIRELOG_IO_ABI_VERSION = 2
+# ABI 3 (wirelog 0.74.0) differs from ABI 2 only in what
+# `wirelog_io_ctx_intern_string` returns: the symbol id itself, where ABI 2
+# returned the id plus one. The registry accepts only its own version.
+WIRELOG_IO_ABI_VERSION = 3
 
 
 __all__ = [

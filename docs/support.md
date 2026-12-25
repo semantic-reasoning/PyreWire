@@ -19,14 +19,14 @@ not need to install wirelog separately.
 | macOS | `arm64` | `xcode-27` | Apple Silicon only, macOS 11.0 or newer; no macOS Intel or universal2 wheel is produced. |
 | Windows | `win_amd64` / `AMD64` | `windows-2025` | Built with MSVC (Visual Studio 2026) and repaired with delvewheel. |
 
-The bundled library is built from wirelog v0.73.0, using peeled SHA
-`ab4ca8f5c7110acd897b60bc9da16ea6faf911d3`.
+The bundled library is built from wirelog v0.74.0, using peeled SHA
+`2baaa42ac0fbfb815682b3fb607aee1624d2978c`.
 
 ## Source Distributions
 
 Source distributions do not bundle `libwirelog`. A source install needs
 a compatible system `libwirelog` that PyreWire can discover at runtime.
-The minimum compatible wirelog version is >= 0.73.0.
+The minimum compatible wirelog version is >= 0.74.0.
 
 PyreWire searches for `libwirelog` through its normal loader order,
 including the system dynamic linker and `pkg-config`. Set `WIRELOG_LIB`
