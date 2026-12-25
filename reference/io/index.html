@@ -1101,9 +1101,9 @@ relations.</p>
   hash, return <code>h - 2**64 if h &gt;= 2**63 else h</code>.</li>
 <li>A <code>float</code> column takes the 64-bit pattern of the value as an integer, not a
   Python <code>float</code>.</li>
-<li>A <code>symbol</code> column takes an intern id. With wirelog 0.73.0,
-  <code>ctx.intern_string()</code> returns a number one higher than the id that the cell
-  needs.</li>
+<li>A <code>symbol</code> column takes an intern id: store what <code>ctx.intern_string()</code>
+  returns, unchanged. 0 is a valid id. (With wirelog 0.73.0 it returned the
+  id plus one.)</li>
 </ul>
 <p>If <code>read()</code> raises, or returns a row or cell that cannot be loaded, the load
 fails with <a class="autorefs autorefs-internal" title="pyrewire.WirelogIOError" href="../errors/#pyrewire.WirelogIOError"><code>WirelogIOError</code></a> and none of the rows are
