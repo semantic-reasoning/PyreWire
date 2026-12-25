@@ -12,7 +12,7 @@ import pytest
 yaml = pytest.importorskip("yaml")
 
 # The wirelog ref the current development branch bundles and validates against.
-PINNED_WIRELOG_SHA = "ab4ca8f5c7110acd897b60bc9da16ea6faf911d3"
+PINNED_WIRELOG_SHA = "2baaa42ac0fbfb815682b3fb607aee1624d2978c"
 # Historical pins kept frozen in the compatibility table, one per release.
 WIRELOG_SHA_100 = "272edf3a24b25676f12c4b843d55510f5048dd2f"
 WIRELOG_SHA_101 = "0c6e0cdaee7db069be5d8d896bb59bdcb15673e9"
@@ -135,9 +135,9 @@ def test_versioning_documents_current_development_wirelog_pin():
     text = _read("docs/versioning.md")
 
     assert "current development branch" in text
-    assert "v0.73.0" in text
+    assert "v0.74.0" in text
     assert PINNED_WIRELOG_SHA in text
-    assert "minimum compatible runtime wirelog version is `0.73.0`" in text
+    assert "minimum compatible runtime wirelog version is `0.74.0`" in text
 
 
 def test_versioning_explains_sdist_and_wheel_wirelog_behavior():
@@ -168,7 +168,7 @@ def test_wirelog_pins_and_loader_floor_match_current_contract():
     assert cibw["windows"]["environment"]["WIRELOG_VERSION"] == PINNED_WIRELOG_SHA
 
     assert re.search(
-        r"^MINIMUM_WIRELOG_VERSION:\s*tuple\[int, int, int\]\s*=\s*\(0,\s*73,\s*0\)",
+        r"^MINIMUM_WIRELOG_VERSION:\s*tuple\[int, int, int\]\s*=\s*\(0,\s*74,\s*0\)",
         loader,
         re.MULTILINE,
     )

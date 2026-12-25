@@ -22,7 +22,7 @@ It also covers the rest of the family, exported since wirelog 0.72.0
 - `*_source_validate(s, relation, expected_ncols)`
 - `*_lookup_symbol(s, symbol, &id, &found)`
 
-The loader floor, 0.73.0, has all of them. The loader cannot check an
+The loader floor, 0.74.0, has all of them. The loader cannot check an
 engine that does not report its version, though: it only warns. So the
 symbols are registered only when the loaded library exports them;
 callers check `has_source_visit_api()` / `has_source_inspection_api()`

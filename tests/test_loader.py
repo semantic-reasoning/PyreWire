@@ -97,12 +97,12 @@ def test_verify_version_raises_below_minimum():
         assert reported.decode() in str(excinfo.value)
 
 
-@pytest.mark.parametrize("reported", ["0.52.0", "0.72.0", "0.72.99"])
-def test_verify_version_rejects_engines_before_073(reported):
-    """The floor is 0.73.0, the first release with the source visit calls."""
+@pytest.mark.parametrize("reported", ["0.52.0", "0.72.0", "0.73.0", "0.73.99"])
+def test_verify_version_rejects_engines_before_074(reported):
+    """The floor is 0.74.0, the first release with I/O adapter ABI 3."""
     fake = MagicMock()
     fake.wirelog_version_string = lambda: reported.encode()
-    with pytest.raises(WirelogVersionError, match="minimum wirelog 0.73.0"):
+    with pytest.raises(WirelogVersionError, match="minimum wirelog 0.74.0"):
         _verify_version(fake)
 
 

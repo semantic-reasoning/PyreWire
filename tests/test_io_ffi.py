@@ -29,9 +29,9 @@ def test_signatures_attached():
         assert fn.argtypes is not None, f"{name} has no argtypes"
 
 
-def test_abi_version_constant_is_two():
-    """wirelog 0.40+ requires ABI version 2; 0.30 (version 1) is rejected."""
-    assert WIRELOG_IO_ABI_VERSION == 2
+def test_abi_version_constant_is_three():
+    """wirelog 0.74.0 requires ABI version 3 and rejects version 2."""
+    assert WIRELOG_IO_ABI_VERSION == 3
 
 
 def test_register_invalid_abi_returns_minus_one():

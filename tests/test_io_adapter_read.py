@@ -125,6 +125,34 @@ def test_an_empty_row_fills_a_zero_column_relation(adapter):
     assert _load(src) == [(1,)]
 
 
+@pytest.mark.parametrize(("text", "joins"), [("a", True), ("zz", False)])
+def test_a_symbol_cell_takes_the_id_intern_string_returns(adapter, text, joins):
+    """I/O ABI 3: the id goes into the cell unchanged (#2516 in wirelog).
+
+    The program holds a single symbol, so "a" is id 0: under ABI 2's id
+    plus one it would neither be 0 nor join with `t("a")`. The "zz" case
+    guards against PyreWire subtracting one itself.
+    """
+    ids: list[int] = []
+
+    def read(ctx: IOContext) -> Any:
+        ids.append(ctx.intern_string(text))
+        return [[ids[-1]]]
+
+    adapter(read)
+    src = (
+        f'.decl s(a: symbol)\n.input s(io="{SCHEME}", filename="x")\n'
+        '.decl t(a: symbol)\nt("a").\n.decl o(a: symbol)\no(X) :- s(X), t(X).\n'
+    )
+    rows = _load(src)
+    if joins:
+        assert ids[0] == 0
+        # `relation()` returns a symbol column as the decimal text of its id.
+        assert rows == [(str(ids[0]),)]
+    else:
+        assert rows == []
+
+
 def test_rows_have_the_physical_width_of_an_inline_compound(adapter):
     widths = []
 

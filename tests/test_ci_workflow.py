@@ -24,7 +24,7 @@ def _workflow() -> dict[str, Any]:
 def test_ci_default_wirelog_version_is_exact_sha():
     env = _workflow()["jobs"]["test"]["env"]
     default = str(env["WIRELOG_VERSION"])
-    assert "ab4ca8f5c7110acd897b60bc9da16ea6faf911d3" in default
+    assert "2baaa42ac0fbfb815682b3fb607aee1624d2978c" in default
 
 
 def test_ci_matrix_drops_python_310():

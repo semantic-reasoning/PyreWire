@@ -22,9 +22,9 @@ wirelog floor and a validated wirelog ref (see
   from inside its own visit callback raises `SourceQueryBusyError` before
   reaching the C library, where closing would abort the process. See
   `examples/source_visit.py` and the Source visit semantics page. (#205)
-- The visit needs wirelog 0.73.0, which is now the minimum runtime
-  version. Importing PyreWire with an older libwirelog raises
-  `WirelogVersionError`; see Changed below.
+- The visit first shipped in wirelog 0.73.0. The minimum runtime version
+  is now 0.74.0; importing PyreWire with an older libwirelog raises
+  `WirelogVersionError`. See Changed below.
 - `source_count`, `source_key_exists`, `source_validate` and
   `lookup_symbol` on `EasySession` and `Session` wrap the rest of
   wirelog's host source inspection (`wirelog_easy_source_count`,
@@ -91,13 +91,26 @@ wirelog floor and a validated wirelog ref (see
   of `ubuntu-24.04`. Linux wheels are still built on `ubuntu-24.04` in
   the `manylinux_2_28` container.
 - The current development pin for bundled and validated wirelog builds
-  moves from `v0.72.0` to `v0.73.0` at peeled SHA
-  `ab4ca8f5c7110acd897b60bc9da16ea6faf911d3`.
+  moves from `v0.72.0` to `v0.74.0` at peeled SHA
+  `2baaa42ac0fbfb815682b3fb607aee1624d2978c`.
 - The minimum compatible runtime wirelog version is raised from
-  `0.52.0` to `0.73.0`. The loader now rejects any older libwirelog at
+  `0.52.0` to `0.74.0`. The loader now rejects any older libwirelog at
   import time with `WirelogVersionError`, so source installs must provide
-  a system `libwirelog` of `0.73.0` or newer. Wheels are unaffected
-  because they bundle the validated build.
+  a system `libwirelog` of `0.74.0` or newer. Wheels are unaffected
+  because they bundle the validated build. 0.74.0 is needed for wirelog's
+  I/O adapter ABI 3: its adapter registry accepts only its own ABI
+  version, so no PyreWire build can register adapters with both 0.73.0
+  and 0.74.0.
+- Python I/O adapters register with wirelog's I/O adapter ABI 3.
+  `IOContext.intern_string()` returns the symbol id to store in a
+  `symbol` cell, where with wirelog 0.73.0 it returned the id plus one.
+  An adapter that subtracted one from it must stop.
+- With wirelog 0.74.0, a refusal by the managed-memory budget raises the
+  base `WirelogError`, with `code` `ErrorCode.UNKNOWN`, in places that
+  raised `WirelogMemoryError`, `ExecError` or `WirelogIOError` before:
+  evaluation, session creation, inserts and removes, `make_compound` and
+  loading facts. wirelog now reports these as `WIRELOG_ERR_MEMORY_BUDGET`,
+  which PyreWire does not map yet (#256).
 - Update wheel and release workflows to `pypa/cibuildwheel@v4.4.0`.
 - The methods of a closed `Program` raise `ExecError`. Before, most returned
   an empty value such as `None` or `0`, which was wrong. A `BatchProgram`

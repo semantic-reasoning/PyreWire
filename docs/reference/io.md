@@ -37,9 +37,9 @@ with BatchProgram.from_string(SRC) as program:
   hash, return `h - 2**64 if h >= 2**63 else h`.
 - A `float` column takes the 64-bit pattern of the value as an integer, not a
   Python `float`.
-- A `symbol` column takes an intern id. With wirelog 0.73.0,
-  `ctx.intern_string()` returns a number one higher than the id that the cell
-  needs.
+- A `symbol` column takes an intern id: store what `ctx.intern_string()`
+  returns, unchanged. 0 is a valid id. (With wirelog 0.73.0 it returned the
+  id plus one.)
 
 If `read()` raises, or returns a row or cell that cannot be loaded, the load
 fails with [`WirelogIOError`][pyrewire.WirelogIOError] and none of the rows are

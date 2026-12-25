@@ -12,7 +12,7 @@ import pytest
 
 yaml = pytest.importorskip("yaml")
 
-PINNED_WIRELOG_SHA = "ab4ca8f5c7110acd897b60bc9da16ea6faf911d3"
+PINNED_WIRELOG_SHA = "2baaa42ac0fbfb815682b3fb607aee1624d2978c"
 SUPPORTED_PYTHONS = ["3.11", "3.12", "3.13", "3.14", "3.15"]
 SUPPORTED_CP_TAGS = ["cp311", "cp312", "cp313", "cp314", "cp315"]
 SUPPORTED_RUNNERS = ["ubuntu-24.04", "xcode-27", "windows-2025"]
@@ -127,7 +127,7 @@ def test_support_wirelog_bundle_contract_matches_config_and_versioning():
     assert cibw["macos"]["environment"]["WIRELOG_VERSION"] == PINNED_WIRELOG_SHA
     assert cibw["windows"]["environment"]["WIRELOG_VERSION"] == PINNED_WIRELOG_SHA
 
-    assert "wirelog v0.73.0" in support
+    assert "wirelog v0.74.0" in support
     assert PINNED_WIRELOG_SHA in support
     assert "peeled SHA" in support
     assert "Wheels bundle" in versioning
@@ -140,11 +140,11 @@ def test_support_documents_sdist_system_libwirelog_behavior():
 
     assert "Source distributions do not bundle `libwirelog`" in support
     assert "compatible system `libwirelog`" in support
-    assert "minimum compatible wirelog version is >= 0.73.0" in support
+    assert "minimum compatible wirelog version is >= 0.74.0" in support
     assert "`WIRELOG_LIB`" in support
     assert "explicit path" in support
     assert re.search(
-        r"^MINIMUM_WIRELOG_VERSION:\s*tuple\[int, int, int\]\s*=\s*\(0,\s*73,\s*0\)",
+        r"^MINIMUM_WIRELOG_VERSION:\s*tuple\[int, int, int\]\s*=\s*\(0,\s*74,\s*0\)",
         loader,
         re.MULTILINE,
     )

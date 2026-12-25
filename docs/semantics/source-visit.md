@@ -227,6 +227,6 @@ asyncio.run(main())
 
 ## Version requirement
 
-The visit entry points first ship in wirelog 0.73.0, which is also the
-oldest version PyreWire loads. Importing PyreWire with an older
+The visit entry points first ship in wirelog 0.73.0. The oldest version
+PyreWire loads is 0.74.0. Importing PyreWire with an older
 libwirelog raises `WirelogVersionError`.
