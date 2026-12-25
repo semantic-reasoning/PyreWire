@@ -358,11 +358,67 @@ def test_relation_raises_when_the_program_closed_before_the_result_borrowed_it(m
     assert owner.value is None and owner._users == 0
 
 
-def test_relation_returns_empty_for_unknown_relation(tmp_path: Path):
-    """An unknown relation has cardinality 0 and an empty CSV."""
+def test_cardinality_is_zero_for_unknown_relation(tmp_path: Path):
+    """An unknown relation has cardinality 0."""
     with BatchProgram.from_string(".decl x(a: int32)\n") as bp:
         res = bp.evaluate()
         try:
             assert res.cardinality("does_not_exist") == 0
         finally:
             res.close()
+
+
+# ----------------------------------------------------------------------
+# Empty derived relations (#227, wirelog#2514 fixed in wirelog 0.74.0)
+# ----------------------------------------------------------------------
+
+EMPTY_SRC = """
+.decl n(a: int64)
+n(1).
+.decl o(a: int64)
+o(X) :- n(X), X > 5.
+.decl p(a: int64)
+p(X) :- o(X).
+u(X) :- n(X), X > 5.
+"""
+
+# `o` has no rows, `p` derives only from the empty `o`, and `u` is a rule
+# head without a `.decl`.
+EMPTY_DERIVED = ["o", "p", "u"]
+
+
+def _empty_result(optimize: bool) -> Result:
+    program = BatchProgram.from_string(EMPTY_SRC)
+    if optimize:
+        program.optimize()
+    result = program.evaluate()
+    program.close()  # the result keeps what it needs (#245)
+    return result
+
+
+@pytest.mark.parametrize("optimize", [False, True])
+@pytest.mark.parametrize("name", EMPTY_DERIVED)
+def test_an_empty_derived_relation_has_no_rows(optimize: bool, name: str, tmp_path: Path):
+    with _empty_result(optimize) as result:
+        assert result.cardinality(name) == 0
+        assert result.relation(name) == []
+        assert list(result.relation_iter(name)) == []
+        out = tmp_path / f"{name}.csv"
+        result.write_csv(name, out)
+        assert out.read_bytes() == b""
+
+
+@pytest.mark.parametrize("optimize", [False, True])
+@pytest.mark.parametrize("name", ["n", "typo"])
+def test_a_relation_the_result_has_no_entry_for_still_raises(
+    optimize: bool, name: str, tmp_path: Path
+):
+    """An input relation that heads no rule, and an undeclared name."""
+    with _empty_result(optimize) as result:
+        assert result.cardinality(name) == 0
+        with pytest.raises(ExecError):
+            result.relation(name)
+        with pytest.raises(ExecError):
+            list(result.relation_iter(name))
+        with pytest.raises(ExecError):
+            result.write_csv(name, tmp_path / f"{name}.csv")
