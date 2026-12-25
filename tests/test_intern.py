@@ -124,3 +124,21 @@ def test_thread_safety_under_contention():
     # Verify reverse map covers every forward entry exactly once.
     ids = set(t._reverse.keys())
     assert len(ids) == 8000
+
+
+def test_lookup_falls_back_to_reverse_fn_and_caches():
+    calls: list[int] = []
+
+    def reverse_fn(sid: int) -> str | None:
+        calls.append(sid)
+        return "from_engine" if sid == 7 else None
+
+    t = InternTable(lambda _b: -1, reverse_fn=reverse_fn)
+    assert t.lookup(7) == "from_engine"
+    assert calls == [7]
+    # Second lookup hits the local cache without calling reverse_fn again.
+    assert t.lookup(7) == "from_engine"
+    assert calls == [7]
+    with pytest.raises(WirelogInternError):
+        t.lookup(99)
+    assert calls == [7, 99]

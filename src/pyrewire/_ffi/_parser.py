@@ -10,6 +10,7 @@ Covers:
 - `wirelog_program_get_rule_count`
 - `wirelog_program_get_schema`, `wirelog_program_is_stratified`
 - `wirelog_program_get_facts`, `wirelog_program_get_intern`
+- `wirelog_intern_reverse` (wirelog >= 0.74.0)
 - `wirelog_program_get_relation_ir` (post-wirelog#860; absent on older builds)
 - `wirelog_load_all_facts`, `wirelog_load_input_files`
 - `wirelog_optimize`, `wirelog_optimizer_debug`
@@ -33,6 +34,16 @@ from ._types import (
     SchemaStruct,
     StratumStruct,
 )
+
+INTERN_REVERSE_MIN_WIRELOG = "0.74.0"
+
+
+def has_intern_reverse_api() -> bool:
+    """Whether the loaded libwirelog exports `wirelog_intern_reverse`.
+
+    False on any engine older than 0.74.0.
+    """
+    return hasattr(LIB, "wirelog_intern_reverse")
 
 
 def _register() -> None:
@@ -79,6 +90,10 @@ def _register() -> None:
 
     LIB.wirelog_program_get_intern.restype = InternHandle
     LIB.wirelog_program_get_intern.argtypes = [ProgramHandle]
+
+    if has_intern_reverse_api():
+        LIB.wirelog_intern_reverse.restype = ctypes.c_char_p
+        LIB.wirelog_intern_reverse.argtypes = [InternHandle, ctypes.c_int64]
 
     # wirelog#860: per-relation IR root accessor. Registered guardedly
     # because older libwirelog builds (<= 0.41.0) do not export it.

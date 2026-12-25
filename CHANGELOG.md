@@ -9,6 +9,16 @@ wirelog floor and a validated wirelog ref (see
 ## [Unreleased]
 
 ### Added
+- `Program.symbol_text(id)`, `Result.symbol_text(id)`,
+  `EasySession.symbol_text(id)`, `Session.symbol_text(id)`, and their
+  async counterparts `AsyncEasySession.symbol_text(id)` /
+  `AsyncSession.symbol_text(id)` wrap wirelog 0.74.0's reverse symbol
+  lookup (`wirelog_intern_reverse`, `wirelog_easy_symbol_text`, and
+  `wirelog_session_symbol_text`). They map an interned symbol id back to
+  an owned Python `str` without interning or triggering evaluation,
+  return `None` for unknown or negative ids (distinct from an interned
+  empty string `""`), and are safe to call from inside delta, snapshot,
+  and `source_visit` callbacks. (#257)
 - `EasySession.source_visit` / `Session.source_visit` and their
   `source_rows` counterparts wrap wirelog's host source visit
   (`wirelog_easy_source_visit` / `wirelog_session_source_visit`). They
@@ -59,6 +69,14 @@ wirelog floor and a validated wirelog ref (see
   `max_rows`. (#209)
 
 ### Changed
+- `Result.relation()` and `Result.relation_iter()` now decode `STRING`
+  (`symbol`) columns back into text by default (`decode_symbols=True`)
+  using `wirelog_intern_reverse`; pass `decode_symbols=False` to
+  receive the raw intern ids as decimal strings. `EasySession.step()`,
+  `EasySession.snapshot()`, `EasySession.source_visit()`,
+  `Session.source_visit()`, and `preview_inline_facts()` also fall back
+  to wirelog's reverse lookup for symbols that appear only in the
+  program text or rules. (#257)
 - The interrupt tests that stop a free at every bytecode now run each in
   its own Python process (the `own_process` marker in
   `tests/conftest.py`). They leak a session or an executor by design each

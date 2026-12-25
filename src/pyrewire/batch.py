@@ -37,9 +37,10 @@ from ._ffi import LIB
 from ._ffi import _executor as _executor_ffi  # noqa: F401  -- registers argtypes
 from ._ffi._enums import ColumnType
 from ._ffi._owned import OwnedExecutor, OwnedResult
-from ._ffi._types import ResultHandle
+from ._ffi._parser import has_intern_reverse_api
+from ._ffi._types import InternHandle, ResultHandle
 from .io_adapter import capture_adapter_failure
-from .program import Program, Schema, _read_schema
+from .program import Program, Schema, _read_schema, _symbol_text_from_program
 
 
 def _raise_exec(rc_value: int) -> None:
@@ -279,8 +280,8 @@ class Result(contextlib.AbstractContextManager["Result"]):
         other column an integer. A `STRING` (`symbol`) column therefore
         holds the symbol's intern id, not its text, so a file meant for
         another tool has ids such as ``0`` and ``1`` where the program had
-        ``"x"`` and ``"y"``. The ids are numbered by the program that
-        produced this result and mean nothing outside it.
+        ``"x"`` and ``"y"``. Use `Result.symbol_text` or
+        `Result.relation` to turn those ids back into text.
 
         Args:
             relation: Name of a derived (IDB) relation.
@@ -304,22 +305,44 @@ class Result(contextlib.AbstractContextManager["Result"]):
         if not ok:
             _raise_exec(rc.value)
 
-    def relation(self, name: str) -> list[tuple[Any, ...]]:
+    def symbol_text(self, sym_id: int) -> str | None:
+        """Return the text for an interned symbol id, or None if not found.
+
+        Reads the borrowed program's intern table without interning
+        anything. Works even after the `Program` or `BatchProgram` that
+        produced this result is closed, because the result keeps the
+        parsed program allocated until the result itself is closed.
+
+        Args:
+            sym_id: Signed 64-bit symbol id.
+
+        Returns:
+            The symbol text (including ``""`` if interned), or ``None`` if
+            `sym_id` is unknown, negative, or out of range.
+
+        Raises:
+            TypeError: `sym_id` is a ``bool`` or not an integer.
+            ValueError: `sym_id` is outside signed 64-bit integer range.
+            WirelogVersionError: libwirelog is older than 0.74.0.
+            ExecError: The result is closed, or the program was closed
+                before this result could borrow it.
+        """
+        self._check_open()
+        program = self._owned._needs
+        if program is None or not program.value:
+            raise ExecError("Program is closed")
+        return _symbol_text_from_program(program, sym_id)
+
+    def relation(self, name: str, *, decode_symbols: bool = True) -> list[tuple[Any, ...]]:
         """Materialise all tuples of `name` as Python tuples.
 
         Columns are converted using the program's declared schema:
         integer / unsigned-integer columns become `int`, `FLOAT` becomes
         `float` and `BOOL` becomes `bool`. A `STRING` (`symbol`) column
-        holds the symbol's intern id as a decimal `str`, not its text: a
-        derived row built from ``s("x", 1)`` comes back with an id such as
-        ``'0'`` in place of ``"x"``. PyreWire does not turn these ids back
-        into text yet (#257).
-
-        To get text instead, insert the rows through
-        `pyrewire.EasySession.insert`, whose `snapshot` and `step` decode
-        the symbols it interned (symbols that appear only in the program
-        text still come back as ids there), or carry a non-symbol key
-        column and map it back to the text in Python.
+        is reverse-mapped through `wirelog_intern_reverse` and returned as
+        its `str` text by default (`decode_symbols=True`). Pass
+        `decode_symbols=False` to receive the raw intern ids as decimal
+        `str` (for example ``'0'``), matching what `write_csv` writes.
 
         The conversion also works after the `Program` or `BatchProgram`
         that produced this result is closed, for example by leaving its
@@ -328,6 +351,8 @@ class Result(contextlib.AbstractContextManager["Result"]):
 
         Args:
             name: Name of a derived (IDB) relation.
+            decode_symbols: When True (the default), decode `STRING`
+                columns from intern ids back into symbol text.
 
         Returns:
             One tuple per row, or an empty list for a derived relation
@@ -346,35 +371,49 @@ class Result(contextlib.AbstractContextManager["Result"]):
         if program is None or not program.value:
             raise ExecError("Program is closed")
         schema = _read_schema(program, name)
+        intern_handle: InternHandle | None = None
+        if decode_symbols and has_intern_reverse_api():
+            raw_intern = LIB.wirelog_program_get_intern(program)
+            if raw_intern:
+                intern_handle = raw_intern
         fd, tmp_path = tempfile.mkstemp(suffix=".csv", prefix="pyrewire_res_")
         os.close(fd)
         try:
             self.write_csv(name, tmp_path)
-            return list(self._read_csv(tmp_path, schema))
+            return list(self._read_csv(tmp_path, schema, intern_handle))
         finally:
             with contextlib.suppress(OSError):
                 os.unlink(tmp_path)
 
-    def relation_iter(self, name: str) -> Iterator[tuple[Any, ...]]:
+    def relation_iter(self, name: str, *, decode_symbols: bool = True) -> Iterator[tuple[Any, ...]]:
         """Yield the tuples of `name`, converted exactly as `relation` does.
 
-        This materialises the whole relation first, and `STRING` columns
-        are intern ids as decimal `str`, as described in `relation`.
+        <<<<<<< HEAD
+                This materialises the whole relation first, and `STRING` columns
+                are intern ids as decimal `str`, as described in `relation`.
 
-        Args:
-            name: Name of a derived (IDB) relation.
+                Args:
+                    name: Name of a derived (IDB) relation.
 
-        Yields:
-            One tuple per row; nothing for a derived relation with no
-            tuples.
+                Yields:
+                    One tuple per row; nothing for a derived relation with no
+                    tuples.
 
-        Raises:
-            ExecError: In the cases `relation` raises it, when iteration
-                starts.
-        """
-        yield from self.relation(name)
+                Raises:
+                    ExecError: In the cases `relation` raises it, when iteration
+                        starts.
+        =======
+                This materialises the whole relation first.
+        >>>>>>> 95198ce (feat: decode symbol ids with wirelog 0.74.0 reverse lookup (#257))
+                """
+        yield from self.relation(name, decode_symbols=decode_symbols)
 
-    def _read_csv(self, path: str, schema: Schema | None) -> Iterator[tuple[Any, ...]]:
+    def _read_csv(
+        self,
+        path: str,
+        schema: Schema | None,
+        intern_handle: InternHandle | None = None,
+    ) -> Iterator[tuple[Any, ...]]:
         with open(path, newline="", encoding="utf-8") as fh:
             for raw in csv.reader(fh):
                 if not raw:
@@ -395,6 +434,14 @@ class Result(contextlib.AbstractContextManager["Result"]):
                         converted.append(float(cell))
                     elif col.type == ColumnType.BOOL:
                         converted.append(cell.strip().lower() in ("1", "true", "t"))
+                    elif col.type == ColumnType.STRING and intern_handle is not None:
+                        try:
+                            sid = int(cell)
+                        except ValueError:
+                            converted.append(cell)
+                        else:
+                            text = LIB.wirelog_intern_reverse(intern_handle, ctypes.c_int64(sid))
+                            converted.append(text.decode("utf-8") if text is not None else cell)
                     else:
                         converted.append(cell)
                 yield tuple(converted)

@@ -310,6 +310,11 @@ class AsyncEasySession(_AsyncProxyBase):
         found = await self._call(self._need_inner().lookup_symbol, text)
         return None if found is None else int(found)
 
+    async def symbol_text(self, sym_id: int) -> str | None:
+        """Async `EasySession.symbol_text`."""
+        res = await self._call(self._need_inner().symbol_text, sym_id)
+        return None if res is None else str(res)
+
 
 class AsyncSession(_AsyncProxyBase):
     """Async proxy around the advanced `Session`. Pass an already-parsed
@@ -439,6 +444,11 @@ class AsyncSession(_AsyncProxyBase):
         """Async `Session.lookup_symbol`."""
         found = await self._call(self._need_inner().lookup_symbol, text)
         return None if found is None else int(found)
+
+    async def symbol_text(self, sym_id: int) -> str | None:
+        """Async `Session.symbol_text`."""
+        res = await self._call(self._need_inner().symbol_text, sym_id)
+        return None if res is None else str(res)
 
 
 class AsyncBatchProgram(_AsyncProxyBase):

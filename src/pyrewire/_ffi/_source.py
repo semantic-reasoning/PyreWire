@@ -41,10 +41,16 @@ from ._types import EasySessionHandle, SessionHandle, SourceRowFn
 # the docs test's skip messages read these, so they cannot drift apart.
 SOURCE_VISIT_MIN_WIRELOG = "0.73.0"
 SOURCE_INSPECTION_MIN_WIRELOG = "0.72.0"
+SYMBOL_TEXT_MIN_WIRELOG = "0.74.0"
 
 SOURCE_VISIT_ENTRY_POINTS = (
     "wirelog_session_source_visit",
     "wirelog_easy_source_visit",
+)
+
+SYMBOL_TEXT_ENTRY_POINTS = (
+    "wirelog_session_symbol_text",
+    "wirelog_easy_symbol_text",
 )
 
 
@@ -74,6 +80,14 @@ def has_source_inspection_api() -> bool:
     False on any engine older than 0.72.0.
     """
     return all(hasattr(LIB, name) for name in SOURCE_INSPECTION_ENTRY_POINTS)
+
+
+def has_symbol_text_api() -> bool:
+    """Whether the loaded libwirelog exports `*_symbol_text`.
+
+    False on any engine older than 0.74.0.
+    """
+    return all(hasattr(LIB, name) for name in SYMBOL_TEXT_ENTRY_POINTS)
 
 
 def _visit_argtypes(handle_type: Any) -> list[Any]:
@@ -139,6 +153,19 @@ def _register() -> None:
                 fn = getattr(LIB, prefix + suffix)
                 fn.restype = ctypes.c_int
                 fn.argtypes = argtypes
+    if has_symbol_text_api():
+        for name, handle_type in (
+            ("wirelog_session_symbol_text", SessionHandle),
+            ("wirelog_easy_symbol_text", EasySessionHandle),
+        ):
+            fn = getattr(LIB, name)
+            fn.restype = ctypes.c_int
+            fn.argtypes = [
+                handle_type,
+                ctypes.c_int64,
+                ctypes.POINTER(ctypes.c_char_p),
+                ctypes.POINTER(ctypes.c_bool),
+            ]
 
 
 _register()

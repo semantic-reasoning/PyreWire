@@ -1185,7 +1185,7 @@ def test_no_session_outlives_its_program_after_an_interrupt(monkeypatch, created
     if created:
         _interrupt(monkeypatch, "wirelog_session_create", after=True)
     else:
-        monkeypatch.setattr(session_module, "InternTable", lambda _fn: _in_c(SIGINT))
+        monkeypatch.setattr(session_module, "InternTable", lambda _fn, **_kw: _in_c(SIGINT))
     with pytest.raises(KeyboardInterrupt):
         with Program.from_string(SRC) as program:
             Session(program)

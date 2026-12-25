@@ -199,14 +199,16 @@ t(X, N) :- s(X, N).
 """
 
 
-def test_symbol_columns_are_intern_ids(tmp_path: Path):
-    """#228: `symbol` columns come back as intern ids, not symbol text."""
+def test_symbol_columns_decode_by_default_and_can_return_ids(tmp_path: Path):
+    """#257: `symbol` columns decode to text by default; `decode_symbols=False` returns raw ids."""
     # wirelog numbers a program's symbols from 0 in order of first appearance.
     with BatchProgram.from_string(_SYMBOL_SRC) as bp:
         res = bp.evaluate()
         try:
-            assert sorted(res.relation("t")) == [("0", 1), ("1", 2)]
-            assert sorted(res.relation_iter("t")) == [("0", 1), ("1", 2)]
+            assert sorted(res.relation("t")) == [("x", 1), ("y", 2)]
+            assert sorted(res.relation_iter("t")) == [("x", 1), ("y", 2)]
+            assert sorted(res.relation("t", decode_symbols=False)) == [("0", 1), ("1", 2)]
+            assert sorted(res.relation_iter("t", decode_symbols=False)) == [("0", 1), ("1", 2)]
             out = tmp_path / "t.csv"
             res.write_csv("t", out)
             with out.open(newline="") as fh:

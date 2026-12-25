@@ -108,8 +108,8 @@ with EasySession(".decl n(a: int64)\n") as s:
 While the callback runs, wirelog reserves the session. Every mutating,
 evaluating or closing method of **that** session, and a nested
 `source_visit`, raises `SourceQueryBusyError` and changes nothing.
-`EasySession.intern`, `Session.seed_intern`, `preview_inline_facts`,
-and other sessions stay usable.
+`EasySession.intern`, `Session.seed_intern`, `symbol_text`,
+`preview_inline_facts`, and other sessions stay usable.
 
 ```python
 from pyrewire import EasySession
@@ -132,11 +132,13 @@ survives.
 ## String columns
 
 - `EasySession`: `symbol` columns come back as `str`, decoded through
-  the session's intern table. An ID PyreWire never interned (a raw `int`
-  the caller inserted) comes back as an `int`.
+  the session's intern table (falling back to `wirelog_easy_symbol_text`
+  for symbols interned only by the program text or rules). An ID that
+  is not in the intern table comes back as an `int`.
 - `Session`: the advanced session has no forward intern API. `symbol`
-  columns decode through the intern table you populate with
-  `seed_intern(value, id)`; unseeded IDs come back as raw `int`s.
+  columns decode through `seed_intern(value, id)` pairs first and fall
+  back to `wirelog_session_symbol_text` for symbols in the program or
+  session intern table; unknown IDs come back as raw `int`s.
 
 ## Threading and lifetime
 

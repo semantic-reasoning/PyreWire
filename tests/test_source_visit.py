@@ -550,11 +550,16 @@ def test_session_host_rows_only(adv):
 
 def test_session_symbols_decode_when_seeded(adv):
     alice, bob = _ids(adv)
-    adv.insert("e", [[alice, 1], [bob, 2]])
-    # Unseeded: raw ids come back.
-    assert Counter(adv.source_rows("e", max_rows=BIG)) == Counter({(alice, 1): 1, (bob, 2): 1})
-    adv.seed_intern("alice", alice)
-    assert Counter(adv.source_rows("e", max_rows=BIG)) == Counter({("alice", 1): 1, (bob, 2): 1})
+    adv.insert("e", [[alice, 1], [bob, 2], [999999, 3]])
+    # Program-interned symbols decode via wirelog_session_symbol_text;
+    # unknown ids stay raw ints until seeded.
+    assert Counter(adv.source_rows("e", max_rows=BIG)) == Counter(
+        {("alice", 1): 1, ("bob", 2): 1, (999999, 3): 1}
+    )
+    adv.seed_intern("custom", 999999)
+    assert Counter(adv.source_rows("e", max_rows=BIG)) == Counter(
+        {("alice", 1): 1, ("bob", 2): 1, ("custom", 3): 1}
+    )
 
 
 def test_session_inline_relation_is_unsupported(adv):
