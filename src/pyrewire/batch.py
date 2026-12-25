@@ -250,13 +250,31 @@ class Result(contextlib.AbstractContextManager["Result"]):
         return self._owned
 
     def cardinality(self, relation: str) -> int:
+        """Return the number of tuples of `relation` in this result.
+
+        It is 0 for a derived relation with no tuples, and also for a
+        name the result has no entry for: an input relation that heads
+        no rule, or a name the program does not declare. Unlike
+        `relation`, it never raises for such a name, so a 0 does not tell
+        the cases apart.
+
+        Args:
+            relation: Name of a relation.
+
+        Returns:
+            The tuple count.
+
+        Raises:
+            ExecError: If the result is closed.
+        """
         self._check_open()
         return int(LIB.wirelog_result_relation_cardinality(self._handle, relation.encode("utf-8")))
 
     def write_csv(self, relation: str, path: str | Path) -> None:
         """Write every tuple of `relation` to a CSV file at `path`.
 
-        wirelog writes the file itself: one row per tuple, no header. A
+        wirelog writes the file itself: one row per tuple, no header, and
+        an empty file for a derived relation with no tuples. A
         `FLOAT` column holds a number that `float()` reads back, and every
         other column an integer. A `STRING` (`symbol`) column therefore
         holds the symbol's intern id, not its text, so a file meant for
@@ -269,10 +287,10 @@ class Result(contextlib.AbstractContextManager["Result"]):
             path: Destination file; it is created or overwritten.
 
         Raises:
-            ExecError: If the result is closed, or wirelog cannot write
-                the relation, for example an EDB-only relation, which is
-                not part of the batch result, or a derived relation with
-                no tuples.
+            ExecError: If the result is closed, or the result has no entry
+                for `relation`: an input (EDB) relation that heads no
+                rule, which is not part of the batch result, or a name the
+                program does not declare.
             WirelogIOError: If `path` cannot be opened for writing.
         """
         self._check_open()
@@ -294,8 +312,8 @@ class Result(contextlib.AbstractContextManager["Result"]):
         `float` and `BOOL` becomes `bool`. A `STRING` (`symbol`) column
         holds the symbol's intern id as a decimal `str`, not its text: a
         derived row built from ``s("x", 1)`` comes back with an id such as
-        ``'0'`` in place of ``"x"``. PyreWire cannot turn these ids back
-        into text, because wirelog has no public reverse lookup.
+        ``'0'`` in place of ``"x"``. PyreWire does not turn these ids back
+        into text yet (#257).
 
         To get text instead, insert the rows through
         `pyrewire.EasySession.insert`, whose `snapshot` and `step` decode
@@ -312,12 +330,16 @@ class Result(contextlib.AbstractContextManager["Result"]):
             name: Name of a derived (IDB) relation.
 
         Returns:
-            One tuple per row.
+            One tuple per row, or an empty list for a derived relation
+            with no tuples.
 
         Raises:
             ExecError: If the result is closed, if the program was closed
-                before this result could borrow it, or if wirelog cannot
-                write the relation (see `write_csv`).
+                before this result could borrow it, or if the result has
+                no entry for `name`: an input relation that heads no rule,
+                or a name the program does not declare (see `write_csv`).
+                `cardinality` returns 0 for these, as for an empty
+                relation.
         """
         self._check_open()
         program = self._owned._needs  # the program this result borrows
@@ -338,6 +360,17 @@ class Result(contextlib.AbstractContextManager["Result"]):
 
         This materialises the whole relation first, and `STRING` columns
         are intern ids as decimal `str`, as described in `relation`.
+
+        Args:
+            name: Name of a derived (IDB) relation.
+
+        Yields:
+            One tuple per row; nothing for a derived relation with no
+            tuples.
+
+        Raises:
+            ExecError: In the cases `relation` raises it, when iteration
+                starts.
         """
         yield from self.relation(name)
 

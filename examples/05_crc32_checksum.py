@@ -9,7 +9,6 @@ keeps the same rows inline so the script is self-contained.
 from __future__ import annotations
 
 from pyrewire import BatchProgram
-from pyrewire.batch import Result
 
 FRAME_ROWS = [
     ("F001", "DEADBEEF0102030405060708", 3838819244),
@@ -45,12 +44,6 @@ corrupt_frame(Id, Stored, Computed) :-
 """
 
 
-def _relation_or_empty(res: Result, name: str) -> list[tuple]:
-    if res.cardinality(name) == 0:
-        return []
-    return res.relation(name)
-
-
 def _decode_frame_crc(rows: list[tuple]) -> list[tuple[str, str, int, int]]:
     decoded = []
     for _raw_id, _raw_payload, stored, computed in rows:
@@ -82,9 +75,9 @@ def run() -> dict[str, list[tuple]]:
         res = bp.evaluate()
         try:
             return {
-                "frame_crc": _decode_frame_crc(_relation_or_empty(res, "frame_crc")),
-                "valid_frame": _decode_valid_frame(_relation_or_empty(res, "valid_frame")),
-                "corrupt_frame": _decode_corrupt_frame(_relation_or_empty(res, "corrupt_frame")),
+                "frame_crc": _decode_frame_crc(res.relation("frame_crc")),
+                "valid_frame": _decode_valid_frame(res.relation("valid_frame")),
+                "corrupt_frame": _decode_corrupt_frame(res.relation("corrupt_frame")),
             }
         finally:
             res.close()

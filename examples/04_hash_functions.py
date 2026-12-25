@@ -19,7 +19,6 @@ import os
 import tempfile
 
 from pyrewire import BatchProgram
-from pyrewire.batch import Result
 
 CHECKSUM_ROWS = [
     (1, 3439722301264460078),
@@ -86,12 +85,6 @@ def _write_checksum_csv() -> str:
     return path
 
 
-def _relation_or_empty(res: Result, name: str) -> list[tuple]:
-    if res.cardinality(name) == 0:
-        return []
-    return res.relation(name)
-
-
 def _decode_valid_record(rows: list[tuple]) -> list[tuple[int, str]]:
     return [(record_id, _NAME_BY_ID[record_id]) for record_id, _raw_name in rows]
 
@@ -115,10 +108,8 @@ def run() -> dict[str, list[tuple]]:
                 return {
                     "email_fp": res.relation("email_fp"),
                     "unique_record": res.relation("unique_record"),
-                    "valid_record": _decode_valid_record(_relation_or_empty(res, "valid_record")),
-                    "corrupted_record": _decode_corrupted_record(
-                        _relation_or_empty(res, "corrupted_record")
-                    ),
+                    "valid_record": _decode_valid_record(res.relation("valid_record")),
+                    "corrupted_record": _decode_corrupted_record(res.relation("corrupted_record")),
                 }
             finally:
                 res.close()

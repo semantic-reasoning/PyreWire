@@ -53,8 +53,7 @@ def adapter() -> Iterator[Callable[[Read], None]]:
 
 def _load(src: str = SRC, relation: str = "o") -> list[tuple[Any, ...]]:
     with BatchProgram.from_string(src) as program, program.evaluate() as result:
-        # `relation()` raises for an empty relation.
-        return result.relation(relation) if result.cardinality(relation) else []
+        return result.relation(relation)
 
 
 def _raises(_ctx: IOContext) -> Any:

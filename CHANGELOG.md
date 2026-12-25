@@ -125,6 +125,14 @@ wirelog floor and a validated wirelog ref (see
   `preview_inline_facts` returned `[]`. (#237)
 
 ### Fixed
+- `Result.relation()` and `relation_iter()` return no rows, and
+  `write_csv()` writes an empty file, for a derived relation with no
+  tuples. Before, all three raised `ExecError`, the same error as for a
+  misspelled name. They still raise `ExecError` for a name the result has
+  no entry for: an input relation that heads no rule, or a name the
+  program does not declare. `cardinality()` returns 0 for those as well as
+  for an empty relation. The fix is in wirelog 0.74.0 (wirelog#2514).
+  (#227)
 - `Result.relation` and `Result.relation_iter` convert columns to `int`,
   `float` and `bool` also after the `Program` or `BatchProgram` that
   produced the result is closed, whether by `close()`, by leaving its
