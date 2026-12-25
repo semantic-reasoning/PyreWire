@@ -3,16 +3,11 @@
 
 wirelog represents every `STRING` column value as an `int64` id assigned
 by an intern table. Forward interning (str → id) is exposed via
-`wirelog_easy_intern`; reverse interning (id → str) is **not** exposed
-on the public API. PyreWire therefore maintains its own `id → str`
-mirror, populated as a side effect of every forward call.
-
-The class takes a callable `intern_fn(bytes) -> int64` so it can be
-reused across session kinds. `EasySession` injects
-`wirelog_easy_intern`; `Session` (advanced) injects a wrapper that
-forwards through `wirelog_program_get_intern` (M2). Callers that learn
-about an id by some other channel can use `remember(id, value)` to
-seed the cache without touching wirelog.
+`wirelog_easy_intern`; reverse interning (id → str) is exposed via
+`wirelog_easy_symbol_text` / `wirelog_session_symbol_text` (wirelog >=
+0.74.0). PyreWire maintains a local `id ↔ str` cache populated on
+forward calls and `remember()`, and falls back to `reverse_fn` on a
+cache miss when supplied.
 """
 
 from __future__ import annotations
@@ -26,10 +21,17 @@ from .locks import SignalSafeRLock
 class InternTable:
     """Bidirectional id ↔ string cache, backed by a wirelog intern call."""
 
-    def __init__(self, intern_fn: Callable[[bytes], int]) -> None:
+    def __init__(
+        self,
+        intern_fn: Callable[[bytes], int],
+        *,
+        reverse_fn: Callable[[int], str | None] | None = None,
+    ) -> None:
         """`intern_fn(bytes) -> int` must return the id wirelog assigned,
-        or a negative number on error."""
+        or a negative number on error. Optional `reverse_fn(id) -> str | None`
+        resolves ids not yet in the local cache."""
         self._intern_fn = intern_fn
+        self._reverse_fn = reverse_fn
         self._forward: dict[str, int] = {}
         self._reverse: dict[int, str] = {}
         self._lock = SignalSafeRLock()
@@ -54,17 +56,24 @@ class InternTable:
             return rc
 
     def lookup(self, sym_id: int) -> str:
-        """Reverse intern. Raises `WirelogInternError` if `sym_id` has
-        not yet been seen via `intern()` or `remember()`."""
-        # No lock, as in `intern()`.
-        try:
-            return self._reverse[int(sym_id)]
-        except KeyError as exc:
-            raise WirelogInternError(
-                f"intern id {sym_id} has not been seen via forward intern; "
-                "PyreWire cannot reverse-map it. Call intern() with the "
-                "matching string or remember() with the (id, str) pair."
-            ) from exc
+        """Reverse intern. Checks the local cache first, then `reverse_fn`
+        if configured. Raises `WirelogInternError` if `sym_id` cannot be
+        resolved."""
+        sid = int(sym_id)
+        # No lock for a known id: one dict lookup is atomic.
+        cached = self._reverse.get(sid)
+        if cached is not None:
+            return cached
+        if self._reverse_fn is not None:
+            text = self._reverse_fn(sid)
+            if text is not None:
+                with self._lock:
+                    self._reverse[sid] = text
+                return text
+        raise WirelogInternError(
+            f"intern id {sym_id} could not be resolved; "
+            "call intern() with the matching string or remember() with the (id, str) pair."
+        )
 
     def remember(self, sym_id: int, value: str) -> None:
         """Insert an externally-observed (id, value) pair into the cache."""

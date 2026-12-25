@@ -285,3 +285,20 @@ def test_version_error_names_the_floor_constant(monkeypatch, predicate, require,
     with pytest.raises(WirelogVersionError) as excinfo:
         getattr(session_mod, require)("Session.method")
     assert f"(wirelog >= {getattr(source_ffi, floor)})" in str(excinfo.value)
+
+
+def test_symbol_text_signatures_attached():
+    assert source_ffi.has_symbol_text_api()
+    assert source_ffi.SYMBOL_TEXT_MIN_WIRELOG == "0.74.0"
+    for name, handle_type in (
+        ("wirelog_session_symbol_text", SessionHandle),
+        ("wirelog_easy_symbol_text", EasySessionHandle),
+    ):
+        fn = getattr(LIB, name)
+        assert fn.restype is ctypes.c_int
+        assert list(fn.argtypes) == [
+            handle_type,
+            ctypes.c_int64,
+            ctypes.POINTER(ctypes.c_char_p),
+            ctypes.POINTER(ctypes.c_bool),
+        ]

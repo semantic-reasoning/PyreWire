@@ -5,8 +5,9 @@ from __future__ import annotations
 
 import ctypes
 
-import pyrewire._ffi._parser  # noqa: F401  -- registers argtypes/restype
+import pyrewire._ffi._parser as parser_ffi
 from pyrewire._ffi import LIB
+from pyrewire._ffi._types import InternHandle
 
 
 def test_signatures_attached():
@@ -23,6 +24,7 @@ def test_signatures_attached():
         "wirelog_program_is_stratified",
         "wirelog_program_get_facts",
         "wirelog_program_get_intern",
+        "wirelog_intern_reverse",
         "wirelog_load_all_facts",
         "wirelog_load_input_files",
         "wirelog_optimize",
@@ -69,3 +71,11 @@ def test_program_is_stratified():
         assert LIB.wirelog_program_is_stratified(prog)
     finally:
         prog.free()
+
+
+def test_intern_reverse_signature():
+    assert parser_ffi.has_intern_reverse_api()
+    assert parser_ffi.INTERN_REVERSE_MIN_WIRELOG == "0.74.0"
+    fn = LIB.wirelog_intern_reverse
+    assert fn.restype is ctypes.c_char_p
+    assert list(fn.argtypes) == [InternHandle, ctypes.c_int64]

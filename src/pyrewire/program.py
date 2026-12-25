@@ -13,6 +13,7 @@ callers wanting that workflow should use `BatchProgram` (#17).
 from __future__ import annotations
 
 import ctypes
+import operator
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,10 +21,12 @@ from pathlib import Path
 from ._core._libc import libc_free
 from ._core.errors import ExecError, ParseError, WirelogVersionError
 from ._core.intern import InternTable
+from ._core.lanes import check_int64
 from ._ffi import LIB
 from ._ffi import _parser as _parser_ffi  # noqa: F401  -- registers argtypes
 from ._ffi._enums import ColumnType, CompoundKind
 from ._ffi._owned import OwnedProgram
+from ._ffi._parser import INTERN_REVERSE_MIN_WIRELOG, has_intern_reverse_api
 from ._ffi._types import IRNodeHandle, ParseErrorStruct, ProgramHandle
 from .ir import IRNode
 
@@ -82,6 +85,34 @@ def _read_schema(handle: ProgramHandle, relation: str) -> Schema | None:
         relation=s.relation_name.decode() if s.relation_name else relation,
         columns=cols,
     )
+
+
+def _validate_symbol_id(sym_id: object) -> int:
+    """Validate and coerce a symbol id to signed int64."""
+    if isinstance(sym_id, bool):
+        raise TypeError("symbol id must be an int, not bool")
+    try:
+        sid = operator.index(sym_id)  # type: ignore[arg-type]
+    except TypeError:
+        raise TypeError(f"symbol id must be an int, not {type(sym_id).__name__}") from None
+    return check_int64(int(sid))
+
+
+def _symbol_text_from_program(handle: ProgramHandle, sym_id: object) -> str | None:
+    """Reverse-map `sym_id` through `handle`'s intern table, or return None."""
+    sid = _validate_symbol_id(sym_id)
+    if not has_intern_reverse_api():
+        raise WirelogVersionError(
+            f"symbol reverse lookup requires libwirelog >= {INTERN_REVERSE_MIN_WIRELOG} "
+            "(wirelog_intern_reverse)"
+        )
+    intern = LIB.wirelog_program_get_intern(handle)
+    if not intern:
+        return None
+    raw = LIB.wirelog_intern_reverse(intern, ctypes.c_int64(sid))
+    if raw is None:
+        return None
+    return str(raw.decode("utf-8"))
 
 
 class Program:
@@ -163,6 +194,28 @@ class Program:
 
     def is_stratified(self) -> bool:
         return bool(LIB.wirelog_program_is_stratified(self._handle))
+
+    def symbol_text(self, sym_id: int) -> str | None:
+        """Return the text for an interned symbol id, or None if not found.
+
+        Reads the program's intern table without interning anything or
+        triggering evaluation. Copies the C string into an owned Python
+        ``str`` before returning.
+
+        Args:
+            sym_id: Signed 64-bit symbol id.
+
+        Returns:
+            The symbol text (including ``""`` if interned), or ``None`` if
+            `sym_id` is unknown, negative, or out of range.
+
+        Raises:
+            TypeError: `sym_id` is a ``bool`` or not an integer.
+            ValueError: `sym_id` is outside signed 64-bit integer range.
+            WirelogVersionError: libwirelog is older than 0.74.0.
+            ExecError: The program is closed.
+        """
+        return _symbol_text_from_program(self._handle, sym_id)
 
     def relation_ir(self, relation: str) -> IRNode | None:
         """Return the IR root for a derived relation, or `None`.

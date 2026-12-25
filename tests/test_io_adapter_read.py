@@ -146,8 +146,8 @@ def test_a_symbol_cell_takes_the_id_intern_string_returns(adapter, text, joins):
     rows = _load(src)
     if joins:
         assert ids[0] == 0
-        # `relation()` returns a symbol column as the decimal text of its id.
-        assert rows == [(str(ids[0]),)]
+        # `relation()` decodes symbol columns back to text by default (#257).
+        assert rows == [("a",)]
     else:
         assert rows == []
 

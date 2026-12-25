@@ -130,8 +130,8 @@ build strings can all add symbols.
 
 While a `source_visit` callback runs, every inspection call on the same
 session raises `SourceQueryBusyError`, `lookup_symbol` included --
-even though `EasySession.intern` still works there. Other sessions are
-unaffected.
+even though `EasySession.intern` and `symbol_text` still work there.
+Other sessions are unaffected.
 
 ## Version requirement
 

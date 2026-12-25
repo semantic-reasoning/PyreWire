@@ -23,6 +23,7 @@ from __future__ import annotations
 import ctypes
 import operator
 import threading
+import weakref
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -60,8 +61,10 @@ from ._ffi._owned import OwnedEasySession, OwnedSession
 from ._ffi._source import (
     SOURCE_INSPECTION_MIN_WIRELOG,
     SOURCE_VISIT_MIN_WIRELOG,
+    SYMBOL_TEXT_MIN_WIRELOG,
     has_source_inspection_api,
     has_source_visit_api,
+    has_symbol_text_api,
 )
 from ._ffi._types import (
     EASY_OPEN_OPTS_SIZE,
@@ -80,7 +83,7 @@ from ._ffi._types import (
     TypedRowStruct,
 )
 from .compound import Compound, CompoundArg
-from .program import Program, Schema
+from .program import Program, Schema, _validate_symbol_id
 
 try:  # NumPy is an optional dependency for the zero-copy path (#22).
     import numpy as _np
@@ -569,6 +572,54 @@ def _run_lookup_symbol(session: Any, text: object) -> int | None:
         return _source_lookup(session, text)
 
 
+def _run_symbol_text(session: Any, sym_id: object) -> str | None:
+    """Shared core of `symbol_text` for both session classes.
+
+    Unlike `lookup_symbol` and the source queries, `*_symbol_text` is
+    lock-free and safe to call from inside delta, snapshot, and
+    source-visit callbacks without returning BUSY.
+    """
+    sid = _validate_symbol_id(sym_id)
+    if hasattr(session, "_check_usable"):
+        session._check_usable()
+    elif session._closed:
+        raise ExecError("session is closed")
+    if not has_symbol_text_api():
+        raise WirelogVersionError(
+            f"{type(session).__name__}.symbol_text requires libwirelog >= "
+            f"{SYMBOL_TEXT_MIN_WIRELOG}"
+        )
+    out_text = ctypes.c_char_p(None)
+    found = ctypes.c_bool(False)
+    with session._serialize():
+        status = _source_fn(session, "symbol_text")(
+            session._handle,
+            ctypes.c_int64(sid),
+            ctypes.byref(out_text),
+            ctypes.byref(found),
+        )
+    raise_for_source_status(
+        int(status), relation="", visited=0, max_rows=None, operation="symbol_text"
+    )
+    if found.value and out_text.value is not None:
+        return str(out_text.value.decode("utf-8"))
+    return None
+
+
+def _weak_reverse_intern(session: Any) -> Callable[[int], str | None]:
+    """Return a reverse-intern callback that does not keep `session` alive
+    in a reference cycle with its `InternTable`."""
+    ref = weakref.ref(session)
+
+    def _reverse(sym_id: int) -> str | None:
+        s = ref()
+        if s is None:
+            return None
+        return s._reverse_intern_raw(sym_id)  # type: ignore[no-any-return]
+
+    return _reverse
+
+
 class _NullCM:
     """Context manager that does nothing — used when the session was
     constructed with `lock=False`."""
@@ -624,7 +675,7 @@ class EasySession(AbstractContextManager["EasySession"]):
         # Thread running a source visit on this session, and its relation (#205).
         self._source_visit_owner: int | None = None
         self._source_visit_relation: str | None = None
-        self._intern = InternTable(self._intern_raw)
+        self._intern = InternTable(self._intern_raw, reverse_fn=_weak_reverse_intern(self))
         self._compounds: list[Compound] = []
 
         # Optional side-program for Python-level introspection (#47):
@@ -661,6 +712,11 @@ class EasySession(AbstractContextManager["EasySession"]):
 
     def _intern_raw(self, symbol_bytes: bytes) -> int:
         return int(LIB.wirelog_easy_intern(self._handle, symbol_bytes))
+
+    def _reverse_intern_raw(self, sym_id: int) -> str | None:
+        if self._closed or not has_symbol_text_api():
+            return None
+        return self.symbol_text(sym_id)
 
     def intern(self, value: str) -> int:
         """Return the id wirelog assigns to `value`. Cached after the
@@ -1037,6 +1093,29 @@ class EasySession(AbstractContextManager["EasySession"]):
         """
         return _run_lookup_symbol(self, text)
 
+    def symbol_text(self, sym_id: int) -> str | None:
+        """Return the text for an interned symbol id, or None if not found.
+
+        Reads the session's intern table without interning anything or
+        triggering evaluation. Safe to call from inside delta, snapshot,
+        and `source_visit` callbacks. Copies the C string into an owned
+        Python ``str`` before returning.
+
+        Args:
+            sym_id: Signed 64-bit symbol id.
+
+        Returns:
+            The symbol text (including ``""`` if interned), or ``None`` if
+            `sym_id` is unknown, negative, or out of range.
+
+        Raises:
+            TypeError: `sym_id` is a ``bool`` or not an integer.
+            ValueError: `sym_id` is outside signed 64-bit integer range.
+            WirelogVersionError: libwirelog is older than 0.74.0.
+            ExecError: The session is closed.
+        """
+        return _run_symbol_text(self, sym_id)
+
     # --- variadic *_sym wrappers (#44) -------------------------------------
     #
     # `wirelog_easy_insert_sym` / `remove_sym` are variadic in C: a fixed
@@ -1388,7 +1467,7 @@ class Session(AbstractContextManager["Session"]):
         self._source_visit_owner: int | None = None
         self._source_visit_relation: str | None = None
         self._delta_cb: CallbackHandle | None = None
-        self._intern = InternTable(self._reject_intern)
+        self._intern = InternTable(self._reject_intern, reverse_fn=_weak_reverse_intern(self))
         self._compounds: list[Compound] = []
         # Last, so that no interrupt can leave the constructor with a live session.
         try:
@@ -1431,6 +1510,11 @@ class Session(AbstractContextManager["Session"]):
             "advanced Session has no public intern API; supply int64 values "
             "directly or call seed_intern(value, id) for known pairs"
         )
+
+    def _reverse_intern_raw(self, sym_id: int) -> str | None:
+        if self._closed or self._program._closed or not has_symbol_text_api():
+            return None
+        return self.symbol_text(sym_id)
 
     def seed_intern(self, value: str, sym_id: int) -> None:
         """Pre-populate the (value, id) pair in the reverse-intern cache."""
@@ -2072,10 +2156,12 @@ class Session(AbstractContextManager["Session"]):
         this session raises `SourceQueryBusyError`.
 
         The advanced session has no forward intern API, so ``STRING``
-        columns decode through this session's intern table: ids seeded
-        with `seed_intern` come back as ``str``, any other id as the raw
-        ``int``. A typed batch that failed part-way makes its relation
-        unsupported for the session's lifetime.
+        columns decode through `seed_intern` pairs first and fall back
+        to wirelog's reverse lookup (`wirelog_session_symbol_text`) for
+        any symbol in the program or session intern table; any remaining
+        unknown id comes back as the raw ``int``. A typed batch that
+        failed part-way makes its relation unsupported for the session's
+        lifetime.
 
         Args:
             relation: A user-declared relation whose columns are all
@@ -2115,10 +2201,12 @@ class Session(AbstractContextManager["Session"]):
             out: list[object] = []
             for index, raw in enumerate(ids):
                 if index < len(types) and types[index] == ColumnType.STRING:
-                    if intern.contains_id(raw):
+                    try:
                         out.append(intern.lookup(raw))
-                        continue
-                out.append(int(raw))
+                    except WirelogInternError:
+                        out.append(int(raw))
+                else:
+                    out.append(int(raw))
             return tuple(out)
 
         return _run_source_visit(
@@ -2292,6 +2380,29 @@ class Session(AbstractContextManager["Session"]):
             ExecError: The session or its program is closed.
         """
         return _run_lookup_symbol(self, text)
+
+    def symbol_text(self, sym_id: int) -> str | None:
+        """Return the text for an interned symbol id, or None if not found.
+
+        Reads the session's intern table without interning anything or
+        triggering evaluation. Safe to call from inside delta, snapshot,
+        and `source_visit` callbacks. Copies the C string into an owned
+        Python ``str`` before returning.
+
+        Args:
+            sym_id: Signed 64-bit symbol id.
+
+        Returns:
+            The symbol text (including ``""`` if interned), or ``None`` if
+            `sym_id` is unknown, negative, or out of range.
+
+        Raises:
+            TypeError: `sym_id` is a ``bool`` or not an integer.
+            ValueError: `sym_id` is outside signed 64-bit integer range.
+            WirelogVersionError: libwirelog is older than 0.74.0.
+            ExecError: The session or its program is closed.
+        """
+        return _run_symbol_text(self, sym_id)
 
     # --- compounds ---------------------------------------------------------
 
