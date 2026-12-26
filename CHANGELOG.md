@@ -12,6 +12,12 @@ wirelog floor and a validated wirelog ref (see
 - `ErrorCode.MEMORY_BUDGET` (8) and `ErrorCode.ITERATION_LIMIT` (9)
   mirror `WIRELOG_ERR_MEMORY_BUDGET` and `WIRELOG_ERR_ITERATION_LIMIT`,
   and `error_string()` has fallback text for both. (#256)
+- `MemoryBudgetError` and `IterationLimitError`. A refusal by wirelog's
+  managed-memory budget (`WIRELOG_ERR_MEMORY_BUDGET`) raises
+  `MemoryBudgetError`, a subclass of `WirelogMemoryError`. An evaluation
+  that reaches wirelog's fixed iteration limit
+  (`WIRELOG_ERR_ITERATION_LIMIT`) raises `IterationLimitError`. The Errors
+  reference says when each can be retried. (#256)
 - `Program.symbol_text(id)`, `Result.symbol_text(id)`,
   `EasySession.symbol_text(id)`, `Session.symbol_text(id)`, and their
   async counterparts `AsyncEasySession.symbol_text(id)` /
@@ -126,12 +132,22 @@ wirelog floor and a validated wirelog ref (see
   `IOContext.intern_string()` returns the symbol id to store in a
   `symbol` cell, where with wirelog 0.73.0 it returned the id plus one.
   An adapter that subtracted one from it must stop.
-- With wirelog 0.74.0, a refusal by the managed-memory budget raises the
-  base `WirelogError`, with `code` `ErrorCode.UNKNOWN`, in places that
-  raised `WirelogMemoryError`, `ExecError` or `WirelogIOError` before:
-  evaluation, session creation, inserts and removes, `make_compound` and
-  loading facts. wirelog now reports these as `WIRELOG_ERR_MEMORY_BUDGET`,
-  which PyreWire does not map yet (#256).
+- With wirelog 0.74.0, a refusal by the managed-memory budget raises
+  `MemoryBudgetError` in places that raised `WirelogMemoryError`,
+  `ExecError` or `WirelogIOError` before: evaluation, session creation,
+  inserts and removes, `make_compound`, CSV fact loading, and loading
+  inline facts and `.input` files when a `BatchProgram` creates its
+  executor. `except WirelogMemoryError` still catches it. Handlers for
+  `ExecError` on those calls, and for `WirelogIOError` on `.input` file
+  loading and `load_facts_from_csv`, no longer do. A failure raised by a
+  Python I/O adapter still raises `WirelogIOError`. With 1.1.4 and
+  wirelog 0.72.0, the refusals that wirelog already reported this way
+  raised the base `WirelogError`. (#256)
+- A recursive evaluation that reaches wirelog's fixed iteration limit
+  raises `IterationLimitError` and delivers no rows. With wirelog 0.72.0
+  it returned a partial result without an error. A capped step also gives
+  up the delta baseline, so the next step that completes on a session
+  that had evaluated before reports no delta. (#256)
 - Update wheel and release workflows to `pypa/cibuildwheel@v4.4.0`.
 - The methods of a closed `Program` raise `ExecError`. Before, most returned
   an empty value such as `None` or `0`, which was wrong. A `BatchProgram`

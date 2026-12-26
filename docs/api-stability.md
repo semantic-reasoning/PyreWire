@@ -71,9 +71,11 @@ The v1 stable public API includes these exported names:
 - `TypedRowError`
 - `TypedErrorCode`
 - `WirelogMemoryError`
+- `MemoryBudgetError`
 - `WirelogIOError`
 - `CompoundSaturatedError`
 - `CompoundBusyError`
+- `IterationLimitError`
 - `WirelogVersionError`
 - `WirelogModeError`
 - `WirelogInternError`

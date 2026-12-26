@@ -12,11 +12,14 @@ import pytest
 
 import pyrewire._core.errors as _errors_module
 from pyrewire._core.errors import (
+    _CODE_TO_CLS,
     _FALLBACK_TEXT,
     CompoundBusyError,
     CompoundSaturatedError,
     ExecError,
     InvalidIRError,
+    IterationLimitError,
+    MemoryBudgetError,
     ParseError,
     SourceQueryBusyError,
     SourceQueryError,
@@ -53,13 +56,44 @@ def test_check_ok_is_noop():
         (ErrorCode.IO, WirelogIOError),
         (ErrorCode.COMPOUND_SATURATED, CompoundSaturatedError),
         (ErrorCode.COMPOUND_BUSY, CompoundBusyError),
+        (ErrorCode.MEMORY_BUDGET, MemoryBudgetError),
+        (ErrorCode.ITERATION_LIMIT, IterationLimitError),
     ],
 )
 def test_check_raises_matching_subclass(code, cls):
     with pytest.raises(cls) as exc:
         check(int(code))
+    assert type(exc.value) is cls
     assert exc.value.code == int(code)
+    assert ErrorCode(exc.value.code) is code
     assert isinstance(exc.value, WirelogError)
+
+
+def test_every_error_code_maps_to_a_class():
+    """A code added to `ErrorCode` must be mapped in `check()` with it."""
+    unmapped = {int(ErrorCode.OK), int(ErrorCode.UNKNOWN)}
+    assert set(_CODE_TO_CLS) == {int(c) for c in ErrorCode} - unmapped
+
+
+def test_memory_budget_error_is_a_wirelog_memory_error():
+    """Handlers written for `WirelogMemoryError` keep catching budget refusals."""
+    assert issubclass(MemoryBudgetError, WirelogMemoryError)
+    assert not issubclass(MemoryBudgetError, MemoryError)
+    with pytest.raises(WirelogMemoryError):
+        check(int(ErrorCode.MEMORY_BUDGET))
+
+
+def test_iteration_limit_error_is_neither_exec_nor_memory():
+    assert issubclass(IterationLimitError, WirelogError)
+    assert not issubclass(IterationLimitError, (ExecError, WirelogMemoryError))
+
+
+def test_new_error_classes_are_exported():
+    import pyrewire
+
+    for name in ("MemoryBudgetError", "IterationLimitError"):
+        assert name in pyrewire.__all__
+        assert getattr(pyrewire, name) is getattr(_errors_module, name)
 
 
 def test_check_unknown_code_falls_back_to_base():

@@ -50,6 +50,11 @@ Two wirelog errors are worth surfacing explicitly:
   — **escalated.** The compound arena's epoch is exhausted; the
   session must be reopened or the compound throughput reduced.
 
+`make_compound` can also raise
+[`MemoryBudgetError`][pyrewire.MemoryBudgetError] when wirelog's
+managed-memory budget refuses the allocation; see
+[Errors](../reference/errors.md#memory-budget-and-iteration-limit).
+
 ### Retry loop for CompoundBusyError
 
 ```python
