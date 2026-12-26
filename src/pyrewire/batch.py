@@ -388,24 +388,22 @@ class Result(contextlib.AbstractContextManager["Result"]):
     def relation_iter(self, name: str, *, decode_symbols: bool = True) -> Iterator[tuple[Any, ...]]:
         """Yield the tuples of `name`, converted exactly as `relation` does.
 
-        <<<<<<< HEAD
-                This materialises the whole relation first, and `STRING` columns
-                are intern ids as decimal `str`, as described in `relation`.
+        This materialises the whole relation first.
 
-                Args:
-                    name: Name of a derived (IDB) relation.
+        Args:
+            name: Name of a derived (IDB) relation.
+            decode_symbols: When True (the default), decode `STRING`
+                columns from intern ids back into symbol text, as
+                `relation` does.
 
-                Yields:
-                    One tuple per row; nothing for a derived relation with no
-                    tuples.
+        Yields:
+            One tuple per row; nothing for a derived relation with no
+            tuples.
 
-                Raises:
-                    ExecError: In the cases `relation` raises it, when iteration
-                        starts.
-        =======
-                This materialises the whole relation first.
-        >>>>>>> 95198ce (feat: decode symbol ids with wirelog 0.74.0 reverse lookup (#257))
-                """
+        Raises:
+            ExecError: In the cases `relation` raises it, when iteration
+                starts.
+        """
         yield from self.relation(name, decode_symbols=decode_symbols)
 
     def _read_csv(
