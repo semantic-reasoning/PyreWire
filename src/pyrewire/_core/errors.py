@@ -133,12 +133,15 @@ class ExecError(WirelogError):
       library (``batch.py``, ``session.py``).
     - **Missing / unknown relations** — schema lookups that find no entry
       for the requested relation (``program.py``, ``session.py``).
-    - **Wirelog call failures** — when the C call returns a non-zero code
-      that is not mapped to a more specific subclass.
+    - **Wirelog call failures** — when the C call returns
+      ``WIRELOG_ERR_EXEC``.
 
-    When catching engine errors broadly, catch ``ExecError``; for finer
-    control catch the more specific subclasses (``ParseError``,
-    ``InvalidIRError``, etc.) first.
+    ``ExecError`` does not catch every engine error: a memory budget
+    refusal raises ``MemoryBudgetError`` and an evaluation that reaches
+    the iteration limit raises ``IterationLimitError``. To catch every
+    wirelog error, catch ``WirelogError``; for finer control catch the
+    more specific subclasses (``ParseError``, ``InvalidIRError``, etc.)
+    first.
     """
 
     code = int(ErrorCode.EXEC)
@@ -188,9 +191,42 @@ class WirelogMemoryError(WirelogError):
     machinery, producing hard-to-diagnose crashes.  Callers that need to
     catch both should list them explicitly:
     ``except (WirelogMemoryError, MemoryError)``.
+
+    ``MemoryBudgetError`` (code 8) is a subclass, so this class also
+    catches refusals by the managed-memory budget. Check the type, or
+    ``code``, to tell an allocation failure from a budget refusal.
     """
 
     code = int(ErrorCode.MEMORY)
+
+
+class MemoryBudgetError(WirelogMemoryError):
+    """Raised when the managed-memory budget refuses a request
+    (``WIRELOG_ERR_MEMORY_BUDGET``, code 8).
+
+    wirelog 0.74.0 returns this code from evaluation, session creation,
+    inserts and removes, ``make_compound``, CSV fact loading, and loading
+    inline facts and ``.input`` files when a ``BatchProgram`` creates its
+    executor, in many places that returned ``WIRELOG_ERR_MEMORY``,
+    ``WIRELOG_ERR_EXEC`` or ``WIRELOG_ERR_IO`` before.
+
+    The budget applies to each wirelog session separately, not to the
+    process; a ``BatchProgram``'s results count against its budget until
+    they are closed. It comes from the ``WIRELOG_MEMORY_BUDGET``
+    environment variable when it is set, and otherwise from the smaller
+    of the cgroup memory limit and ``RLIMIT_AS``. A retry needs earlier
+    results of the same ``BatchProgram`` closed, less demand from that
+    session (less input, or a smaller program) or a larger budget.
+    Closing other sessions or programs, or freeing system memory, does
+    not help.
+
+    A subclass of ``WirelogMemoryError``, so existing
+    ``except WirelogMemoryError`` handlers catch it. Handlers that caught
+    ``ExecError`` for these calls, or ``WirelogIOError`` for ``.input``
+    file loading and ``load_facts_from_csv``, do not.
+    """
+
+    code = int(ErrorCode.MEMORY_BUDGET)
 
 
 class WirelogIOError(WirelogError):
@@ -235,6 +271,24 @@ class CompoundBusyError(WirelogError):
     """
 
     code = int(ErrorCode.COMPOUND_BUSY)
+
+
+class IterationLimitError(WirelogError):
+    """Raised when an evaluation reaches wirelog's fixed iteration limit
+    before it converges (``WIRELOG_ERR_ITERATION_LIMIT``, code 9).
+
+    ``BatchProgram.evaluate``, ``EasySession.snapshot`` and ``step``, and
+    ``Session.snapshot`` and ``step`` (and their typed and array forms)
+    can raise it, as can their async counterparts. A capped snapshot
+    delivers no rows and a capped step reports no delta. The inserted
+    input stays pending, so calling again unchanged reaches the same
+    limit: remove input or change the program first. A capped step also
+    gives up the delta baseline: on a session that had already completed
+    an evaluation, the next step that completes reports no delta, so
+    rebuild state kept from deltas in a fresh session.
+    """
+
+    code = int(ErrorCode.ITERATION_LIMIT)
 
 
 # --- PyreWire-only exception types -----------------------------------------
@@ -429,6 +483,8 @@ _CODE_TO_CLS: dict[int, type[WirelogError]] = {
     int(ErrorCode.IO): WirelogIOError,
     int(ErrorCode.COMPOUND_SATURATED): CompoundSaturatedError,
     int(ErrorCode.COMPOUND_BUSY): CompoundBusyError,
+    int(ErrorCode.MEMORY_BUDGET): MemoryBudgetError,
+    int(ErrorCode.ITERATION_LIMIT): IterationLimitError,
 }
 
 _FALLBACK_TEXT: dict[int, str] = {
@@ -440,6 +496,8 @@ _FALLBACK_TEXT: dict[int, str] = {
     int(ErrorCode.IO): "I/O error",
     int(ErrorCode.COMPOUND_SATURATED): "compound arena saturated",
     int(ErrorCode.COMPOUND_BUSY): "compound arena busy",
+    int(ErrorCode.MEMORY_BUDGET): "memory budget exhausted",
+    int(ErrorCode.ITERATION_LIMIT): "iteration limit reached",
     int(ErrorCode.UNKNOWN): "unknown error",
 }
 
@@ -495,9 +553,11 @@ __all__ = [
     "TypedRowError",
     "ExecError",
     "WirelogMemoryError",
+    "MemoryBudgetError",
     "WirelogIOError",
     "CompoundSaturatedError",
     "CompoundBusyError",
+    "IterationLimitError",
     "WirelogVersionError",
     "WirelogModeError",
     "WirelogInternError",

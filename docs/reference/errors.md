@@ -25,6 +25,8 @@ that have no C counterpart and are never produced by `check()`.
 | `WIRELOG_ERR_IO` | 5 | I/O error | [`WirelogIOError`][pyrewire.WirelogIOError] |
 | `WIRELOG_ERR_COMPOUND_SATURATED` | 6 | compound arena saturated | [`CompoundSaturatedError`][pyrewire.CompoundSaturatedError] |
 | `WIRELOG_ERR_COMPOUND_BUSY` | 7 | compound arena busy | [`CompoundBusyError`][pyrewire.CompoundBusyError] |
+| `WIRELOG_ERR_MEMORY_BUDGET` | 8 | memory budget exhausted | [`MemoryBudgetError`][pyrewire.MemoryBudgetError] (a `WirelogMemoryError`) |
+| `WIRELOG_ERR_ITERATION_LIMIT` | 9 | iteration limit reached | [`IterationLimitError`][pyrewire.IterationLimitError] |
 | `WIRELOG_ERR_UNKNOWN` and any other code | 255 or other | unknown error, or wirelog's own text for a newer code | [`WirelogError`][pyrewire.WirelogError] (base) |
 
 Codes with no specific class (including `WIRELOG_ERR_UNKNOWN`/255) raise the
@@ -35,6 +37,76 @@ An exception raised through this mapping takes its message from wirelog's own
 `wirelog_error_string` when the loaded library exports it, and from a built-in
 table otherwise, so the wording depends on the loaded build. Match on the
 exception class, not on the message.
+
+[`ExecError`][pyrewire.ExecError] is not a catch-all for engine errors. To
+catch every error wirelog reports, catch
+[`WirelogError`][pyrewire.WirelogError].
+
+### Memory budget and iteration limit
+
+These two codes follow the retry guidance in wirelog's
+[error model](https://github.com/semantic-reasoning/wirelog/blob/main/docs/ERROR_MODEL.md).
+Neither is fixed by calling again unchanged. As wirelog's error model says,
+check the operation's rollback and handle lifetime rules before retrying: a
+failure code alone does not make repeating a call safe.
+
+[`MemoryBudgetError`][pyrewire.MemoryBudgetError] (code 8) means wirelog's
+managed-memory budget refused a request. wirelog 0.74.0 returns it from
+evaluation, session creation, inserts and removes, `make_compound`, CSV fact
+loading, and loading inline facts and `.input` files when a `BatchProgram`
+creates its executor (on its first `evaluate()` or `load_*` call). A failure
+raised by a Python I/O adapter still raises
+[`WirelogIOError`][pyrewire.WirelogIOError].
+
+- The budget applies to each wirelog session separately, not to the process.
+  Every `EasySession` and `Session` has its own, and so does each
+  `BatchProgram` (its executor holds one session). The `Result` objects a
+  `BatchProgram` returns count against that program's budget until they are
+  closed. Closing other sessions, other programs or their results gives the
+  refused one nothing back.
+- Retry only after closing earlier results of the same `BatchProgram`, with
+  less demand from that session (less input, removed rows, a smaller
+  program), in a fresh session with less data, or with a larger budget. More
+  free system memory does not help.
+- The budget is the `WIRELOG_MEMORY_BUDGET` environment variable, in decimal
+  bytes, when it is set. Otherwise wirelog uses the smaller of the cgroup
+  memory limit and `RLIMIT_AS`. wirelog can also read a Windows job memory
+  limit, but only from a job handle passed in session options, which
+  PyreWire does not pass, so on Windows only `WIRELOG_MEMORY_BUDGET` sets a
+  budget. With no finite limit, no budget is enforced.
+- A budget below 256 MiB, zero, or a value that is not a decimal number is
+  invalid configuration, not a budget refusal, and raises
+  [`ExecError`][pyrewire.ExecError] when the session is created. That
+  includes an automatic limit below 256 MiB, such as a small cgroup or
+  `ulimit -v`. An `EasySession` creates its wirelog session lazily, so the
+  error appears on its first insert, step or snapshot unless it was opened
+  with `eager_build=True`.
+- It subclasses [`WirelogMemoryError`][pyrewire.WirelogMemoryError], so
+  `except WirelogMemoryError` catches both an allocation failure (code 4) and
+  a budget refusal. Check the type or `exc.code` to tell them apart. It is not
+  an `ExecError` or a `WirelogIOError`, so handlers for those no longer catch
+  the paths that wirelog moved to this code: inserts, removes and inline
+  facts (which returned `WIRELOG_ERR_EXEC`), loading `.input` files when a
+  `BatchProgram` creates its executor and a refused symbol in
+  `load_facts_from_csv` (which returned `WIRELOG_ERR_IO`).
+- Interning a string has no error code. When wirelog refuses to intern one,
+  for example in `EasySession.insert`, PyreWire raises
+  [`WirelogInternError`][pyrewire.WirelogInternError] instead.
+
+[`IterationLimitError`][pyrewire.IterationLimitError] (code 9) means an
+evaluation reached wirelog's fixed iteration limit before it converged.
+`BatchProgram.evaluate`, `EasySession.snapshot` and `step`, and
+`Session.snapshot` and `step` (and their typed and array forms) can raise it,
+as can their async counterparts.
+
+- A capped snapshot delivers no rows of any relation, and a capped step
+  reports no delta.
+- The inserted input stays pending. The same input reaches the same limit,
+  so remove input or change the program before calling again.
+- A capped step gives up the delta baseline. On a session that had already
+  completed an evaluation, the next step that completes reports no delta,
+  even if the model changed; later steps report from that model. State built
+  from step deltas is then out of date: rebuild it in a fresh session.
 
 ### PyreWire-only errors (not produced by `check()`)
 
@@ -133,11 +205,15 @@ except ParseError as exc:
 
 ::: pyrewire.WirelogMemoryError
 
+::: pyrewire.MemoryBudgetError
+
 ::: pyrewire.WirelogIOError
 
 ::: pyrewire.CompoundSaturatedError
 
 ::: pyrewire.CompoundBusyError
+
+::: pyrewire.IterationLimitError
 
 ::: pyrewire.WirelogVersionError
 
