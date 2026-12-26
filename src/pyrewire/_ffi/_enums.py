@@ -22,6 +22,8 @@ class ErrorCode(IntEnum):
     IO = 5
     COMPOUND_SATURATED = 6
     COMPOUND_BUSY = 7
+    MEMORY_BUDGET = 8
+    ITERATION_LIMIT = 9
     UNKNOWN = 255
 
 

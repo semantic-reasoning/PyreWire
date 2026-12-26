@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import copy
+import ctypes
 import inspect
 import pickle
 
@@ -33,6 +34,7 @@ from pyrewire._core.errors import (
     error_string,
     raise_for_source_status,
 )
+from pyrewire._ffi import LIB
 from pyrewire._ffi._enums import ErrorCode, SourceQueryStatus, TypedErrorCode
 
 
@@ -72,6 +74,46 @@ def test_error_string_returns_str_for_each_known_code():
         s = error_string(code)
         assert isinstance(s, str)
         assert s  # non-empty
+
+
+def test_fallback_text_covers_every_error_code():
+    """A code added to `ErrorCode` must get fallback text with it."""
+    assert set(_FALLBACK_TEXT) == {int(c) for c in ErrorCode}
+
+
+@pytest.mark.parametrize(
+    "code, text",
+    [
+        (ErrorCode.MEMORY_BUDGET, "memory budget exhausted"),
+        (ErrorCode.ITERATION_LIMIT, "iteration limit reached"),
+    ],
+)
+def test_fallback_text_matches_wirelog_wording(code, text):
+    assert _FALLBACK_TEXT[int(code)] == text
+    assert error_string(int(code)) == text
+
+
+def _wirelog_error_name(code: int) -> bytes | None:
+    """Call `wirelog_error_name` without changing the shared `LIB` handle."""
+    proto = ctypes.CFUNCTYPE(ctypes.c_char_p, ctypes.c_int)
+    fn = proto(("wirelog_error_name", LIB))
+    return fn(code)  # type: ignore[no-any-return]
+
+
+@pytest.mark.parametrize("code", list(ErrorCode), ids=lambda c: c.name)
+def test_error_code_names_match_wirelog(code):
+    """Each `ErrorCode` member mirrors the wirelog code of the same name."""
+    expected = "WIRELOG_OK" if code is ErrorCode.OK else f"WIRELOG_ERR_{code.name}"
+    assert _wirelog_error_name(int(code)) == expected.encode()
+
+
+def test_wirelog_has_no_error_code_past_the_mirrored_ones():
+    """wirelog names no code after ITERATION_LIMIT, so `ErrorCode` is complete.
+
+    This fails on purpose when a newer wirelog adds a code. Add the code to
+    `ErrorCode` and `_FALLBACK_TEXT`, and map it in `check()`.
+    """
+    assert _wirelog_error_name(int(ErrorCode.ITERATION_LIMIT) + 1) is None
 
 
 def test_error_string_unknown_code_does_not_raise():

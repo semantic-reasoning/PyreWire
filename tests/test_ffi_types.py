@@ -48,6 +48,8 @@ def test_error_code_values():
     assert ErrorCode.IO == 5
     assert ErrorCode.COMPOUND_SATURATED == 6
     assert ErrorCode.COMPOUND_BUSY == 7
+    assert ErrorCode.MEMORY_BUDGET == 8
+    assert ErrorCode.ITERATION_LIMIT == 9
     assert ErrorCode.UNKNOWN == 255
 
 
