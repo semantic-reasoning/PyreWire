@@ -1184,8 +1184,8 @@ thread while the call is in progress.</p>
 <p>While the callback runs, wirelog reserves the session. Every mutating,
 evaluating or closing method of <strong>that</strong> session, and a nested
 <code>source_visit</code>, raises <code>SourceQueryBusyError</code> and changes nothing.
-<code>EasySession.intern</code>, <code>Session.seed_intern</code>, <code>preview_inline_facts</code>,
-and other sessions stay usable.</p>
+<code>EasySession.intern</code>, <code>Session.seed_intern</code>, <code>symbol_text</code>,
+<code>preview_inline_facts</code>, and other sessions stay usable.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyrewire</span><span class="w"> </span><span class="kn">import</span> <span class="n">EasySession</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="k">with</span> <span class="n">EasySession</span><span class="p">(</span><span class="s2">".decl n(a: int64)</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">s</span><span class="p">:</span>
@@ -1204,11 +1204,13 @@ survives.</p>
 <h2 id="string-columns">String columns<a class="headerlink" href="#string-columns" title="Permanent link">&para;</a></h2>
 <ul>
 <li><code>EasySession</code>: <code>symbol</code> columns come back as <code>str</code>, decoded through
-  the session's intern table. An ID PyreWire never interned (a raw <code>int</code>
-  the caller inserted) comes back as an <code>int</code>.</li>
+  the session's intern table (falling back to <code>wirelog_easy_symbol_text</code>
+  for symbols interned only by the program text or rules). An ID that
+  is not in the intern table comes back as an <code>int</code>.</li>
 <li><code>Session</code>: the advanced session has no forward intern API. <code>symbol</code>
-  columns decode through the intern table you populate with
-  <code>seed_intern(value, id)</code>; unseeded IDs come back as raw <code>int</code>s.</li>
+  columns decode through <code>seed_intern(value, id)</code> pairs first and fall
+  back to <code>wirelog_session_symbol_text</code> for symbols in the program or
+  session intern table; unknown IDs come back as raw <code>int</code>s.</li>
 </ul>
 <h2 id="threading-and-lifetime">Threading and lifetime<a class="headerlink" href="#threading-and-lifetime" title="Permanent link">&para;</a></h2>
 <p>See also <a href="../threading/">Threading</a>.</p>

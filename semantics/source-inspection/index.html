@@ -1188,8 +1188,8 @@ build strings can all add symbols.</p>
 <h2 id="inside-a-visit-callback">Inside a visit callback<a class="headerlink" href="#inside-a-visit-callback" title="Permanent link">&para;</a></h2>
 <p>While a <code>source_visit</code> callback runs, every inspection call on the same
 session raises <code>SourceQueryBusyError</code>, <code>lookup_symbol</code> included --
-even though <code>EasySession.intern</code> still works there. Other sessions are
-unaffected.</p>
+even though <code>EasySession.intern</code> and <code>symbol_text</code> still work there.
+Other sessions are unaffected.</p>
 <h2 id="version-requirement">Version requirement<a class="headerlink" href="#version-requirement" title="Permanent link">&para;</a></h2>
 <p>The inspection entry points first ship in wirelog 0.72.0 (the visit in
 0.73.0). The oldest version PyreWire loads is 0.74.0, so every supported
