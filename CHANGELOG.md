@@ -9,6 +9,9 @@ wirelog floor and a validated wirelog ref (see
 ## [Unreleased]
 
 ### Added
+- `ErrorCode.MEMORY_BUDGET` (8) and `ErrorCode.ITERATION_LIMIT` (9)
+  mirror `WIRELOG_ERR_MEMORY_BUDGET` and `WIRELOG_ERR_ITERATION_LIMIT`,
+  and `error_string()` has fallback text for both. (#256)
 - `Program.symbol_text(id)`, `Result.symbol_text(id)`,
   `EasySession.symbol_text(id)`, `Session.symbol_text(id)`, and their
   async counterparts `AsyncEasySession.symbol_text(id)` /

@@ -440,6 +440,8 @@ _FALLBACK_TEXT: dict[int, str] = {
     int(ErrorCode.IO): "I/O error",
     int(ErrorCode.COMPOUND_SATURATED): "compound arena saturated",
     int(ErrorCode.COMPOUND_BUSY): "compound arena busy",
+    int(ErrorCode.MEMORY_BUDGET): "memory budget exhausted",
+    int(ErrorCode.ITERATION_LIMIT): "iteration limit reached",
     int(ErrorCode.UNKNOWN): "unknown error",
 }
 
