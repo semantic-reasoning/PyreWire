@@ -173,7 +173,7 @@ wirelog floor and a validated wirelog ref (see
   without a `.decl` (where wirelog reports a schema with zero columns),
   and return `[]` when the undeclared head is empty. Zero-arity
   (nullary) relations with a tuple now return `[()]` instead of `[]`
-  for both declared and undeclared heads. (#259)
+  for both declared and undeclared heads. (#259, #274)
 - `Result.relation()` and `Result.relation_iter()` now align columns
   correctly after an `inline` compound column (returning each inline
   compound as a nested tuple of its slot values) and raise `ExecError`
