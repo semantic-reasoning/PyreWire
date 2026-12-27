@@ -131,6 +131,15 @@ def test_versioning_documents_114_wirelog_pin_and_runtime_floor():
     assert "PyreWire public API is unchanged" in notes
 
 
+def test_versioning_documents_120_wirelog_pin_and_runtime_floor():
+    minimum, validated_ref, notes = _versioning_row("1.2.0")
+
+    assert minimum == "`0.74.0`"
+    assert validated_ref == f"`{PINNED_WIRELOG_SHA}`"
+    assert "v0.74.0" in notes
+    assert "raised from `0.52.0` to `0.74.0`" in notes
+
+
 def test_versioning_documents_current_development_wirelog_pin():
     text = _read("docs/versioning.md")
 

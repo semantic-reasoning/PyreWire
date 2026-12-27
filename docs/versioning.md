@@ -71,6 +71,7 @@ The minimum compatible runtime wirelog version is `0.74.0`.
 | `1.1.2`         | `0.52.0`        | `c353350232c35356b34085abf5780a2fcb81e80f` | Validated against wirelog `v0.70.0` (peeled tag SHA); runtime minimum remains `0.52.0`. Bundled-engine refresh; the PyreWire public API is unchanged. |
 | `1.1.3`         | `0.52.0`        | `c353350232c35356b34085abf5780a2fcb81e80f` | Adds CPython 3.15 wheels and CI coverage. Bundled wirelog remains `v0.70.0`; the runtime minimum and public API are unchanged. |
 | `1.1.4`         | `0.52.0`        | `a782f54cdc13fa36dafb98ec4c80901cf240d3fe` | Validated against wirelog `v0.72.0` (peeled tag SHA); runtime minimum remains `0.52.0`. Bundled-engine refresh; the PyreWire public API is unchanged. |
+| `1.2.0`         | `0.74.0`        | `2baaa42ac0fbfb815682b3fb607aee1624d2978c` | Validated against wirelog `v0.74.0` (peeled tag SHA); runtime minimum raised from `0.52.0` to `0.74.0`. Adds source inspection, reverse symbol lookup, and `MemoryBudgetError` / `IterationLimitError`, and changes several error and result behaviours (see changelog). |
 
 The table grows with every release; the source of truth is the
 [CHANGELOG](https://github.com/semantic-reasoning/PyreWire/blob/main/CHANGELOG.md).
