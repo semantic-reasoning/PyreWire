@@ -8,6 +8,8 @@ wirelog floor and a validated wirelog ref (see
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-27
+
 ### Added
 - `ErrorCode.MEMORY_BUDGET` (8) and `ErrorCode.ITERATION_LIMIT` (9)
   mirror `WIRELOG_ERR_MEMORY_BUDGET` and `WIRELOG_ERR_ITERATION_LIMIT`,
@@ -688,7 +690,8 @@ runtime wirelog version remaining `0.44.0`.
   wirelog#852. They are available in the later [1.0.0] line, whose
   validated wirelog ref is v0.50.0. Tracked in wirelog#859.
 
-[Unreleased]: https://github.com/semantic-reasoning/PyreWire/compare/v1.1.4...HEAD
+[Unreleased]: https://github.com/semantic-reasoning/PyreWire/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/semantic-reasoning/PyreWire/compare/v1.1.4...v1.2.0
 [1.1.4]: https://github.com/semantic-reasoning/PyreWire/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/semantic-reasoning/PyreWire/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/semantic-reasoning/PyreWire/compare/v1.1.1...v1.1.2

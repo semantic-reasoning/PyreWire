@@ -83,9 +83,11 @@ def test_changelog_keep_a_changelog_intro_present():
     assert "Keep a Changelog" in text
 
 
-def test_unreleased_section_documents_wirelog_pin():
+def test_120_release_notes_document_wirelog_pin():
     changelog = (_repo_root() / "CHANGELOG.md").read_text(encoding="utf-8")
-    section = _section(changelog, "Unreleased")
+    section = _section(changelog, "1.2.0")
+    assert _section(changelog, "Unreleased") == "## [Unreleased]"
+    assert "## [1.2.0] - 2026-12-27" in section
 
     assert "wirelog" in section
     assert "v0.74.0" in section
@@ -96,9 +98,9 @@ def test_unreleased_section_documents_wirelog_pin():
     assert "stays `0.52.0`" not in section
 
 
-def test_unreleased_section_documents_source_visit():
+def test_120_release_notes_document_source_visit():
     changelog = (_repo_root() / "CHANGELOG.md").read_text(encoding="utf-8")
-    section = _section(changelog, "Unreleased")
+    section = _section(changelog, "1.2.0")
 
     assert section.index("### Added") < section.index("### Changed")
     added = section.split("### Added", 1)[1].split("### Changed", 1)[0]
@@ -115,9 +117,9 @@ def test_unreleased_section_documents_source_visit():
         assert required in added, required
 
 
-def test_unreleased_section_documents_source_inspection():
+def test_120_release_notes_document_source_inspection():
     changelog = (_repo_root() / "CHANGELOG.md").read_text(encoding="utf-8")
-    section = _section(changelog, "Unreleased")
+    section = _section(changelog, "1.2.0")
 
     added = section.split("### Added", 1)[1].split("### Changed", 1)[0]
     for required in (
@@ -265,7 +267,11 @@ def test_release_compare_links_are_tag_to_tag():
     changelog = (_repo_root() / "CHANGELOG.md").read_text(encoding="utf-8")
 
     assert (
-        "[Unreleased]: https://github.com/semantic-reasoning/PyreWire/compare/v1.1.4...HEAD"
+        "[Unreleased]: https://github.com/semantic-reasoning/PyreWire/compare/v1.2.0...HEAD"
+        in changelog
+    )
+    assert (
+        "[1.2.0]: https://github.com/semantic-reasoning/PyreWire/compare/v1.1.4...v1.2.0"
         in changelog
     )
     assert (
