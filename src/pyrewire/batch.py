@@ -35,7 +35,7 @@ from ._core.escapes import call_c
 from ._core.stdcapture import capture_c_stdout
 from ._ffi import LIB
 from ._ffi import _executor as _executor_ffi  # noqa: F401  -- registers argtypes
-from ._ffi._enums import ColumnType
+from ._ffi._enums import ColumnType, CompoundKind
 from ._ffi._owned import OwnedExecutor, OwnedResult
 from ._ffi._parser import has_intern_reverse_api
 from ._ffi._types import InternHandle, ResultHandle
@@ -48,6 +48,23 @@ def _raise_exec(rc_value: int) -> None:
     if rc_value:
         check(rc_value)
     raise ExecError("wirelog call failed (no error code reported)")
+
+
+def _convert_inline_slot(cell: str) -> int | float | str:
+    """Convert one CSV cell from an `inline` compound column.
+
+    wirelog's public schema does not expose per-slot types for an inline
+    compound, so integers become `int`, decimal floats become `float`,
+    and anything else stays `str`.
+    """
+    try:
+        return int(cell)
+    except ValueError:
+        pass
+    try:
+        return float(cell)
+    except ValueError:
+        return cell
 
 
 class BatchProgram(contextlib.AbstractContextManager["BatchProgram"]):
@@ -343,6 +360,10 @@ class Result(contextlib.AbstractContextManager["Result"]):
         its `str` text by default (`decode_symbols=True`). Pass
         `decode_symbols=False` to receive the raw intern ids as decimal
         `str` (for example ``'0'``), matching what `write_csv` writes.
+        An `inline` compound column is returned as a nested `tuple` of
+        its slot values (integers as `int`, decimals as `float`; symbol
+        slots remain their integer ids because wirelog's schema does not
+        expose per-slot types).
 
         The conversion also works after the `Program` or `BatchProgram`
         that produced this result is closed, for example by leaving its
@@ -360,7 +381,8 @@ class Result(contextlib.AbstractContextManager["Result"]):
 
         Raises:
             ExecError: If the result is closed, if the program was closed
-                before this result could borrow it, or if the result has
+                before this result could borrow it, if a row's width
+                does not match the declared schema, or if the result has
                 no entry for `name`: an input relation that heads no rule,
                 or a name the program does not declare (see `write_csv`).
                 `cardinality` returns 0 for these, as for an empty
@@ -412,6 +434,14 @@ class Result(contextlib.AbstractContextManager["Result"]):
         schema: Schema | None,
         intern_handle: InternHandle | None = None,
     ) -> Iterator[tuple[Any, ...]]:
+        expected_width = (
+            sum(
+                col.compound_arity if col.compound_kind == CompoundKind.INLINE else 1
+                for col in schema.columns
+            )
+            if schema is not None
+            else 0
+        )
         with open(path, newline="", encoding="utf-8") as fh:
             for raw in csv.reader(fh):
                 if not raw:
@@ -419,8 +449,22 @@ class Result(contextlib.AbstractContextManager["Result"]):
                 if schema is None:
                     yield tuple(raw)
                     continue
+                if len(raw) != expected_width:
+                    raise ExecError(
+                        f"row width mismatch for relation {schema.relation!r}: "
+                        f"got {len(raw)} cells, expected {expected_width}"
+                    )
                 converted: list[Any] = []
-                for col, cell in zip(schema.columns, raw, strict=False):
+                pos = 0
+                for col in schema.columns:
+                    if col.compound_kind == CompoundKind.INLINE:
+                        end = pos + col.compound_arity
+                        slots = raw[pos:end]
+                        pos = end
+                        converted.append(tuple(_convert_inline_slot(c) for c in slots))
+                        continue
+                    cell = raw[pos]
+                    pos += 1
                     if col.type in (
                         ColumnType.INT32,
                         ColumnType.INT64,

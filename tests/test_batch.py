@@ -424,3 +424,45 @@ def test_a_relation_the_result_has_no_entry_for_still_raises(
             list(result.relation_iter(name))
         with pytest.raises(ExecError):
             result.write_csv(name, tmp_path / f"{name}.csv")
+
+
+_INLINE_COMPOUND_SRC = """
+.decl m(a: int64, p: pair/2 inline, z: int64)
+m(1, 10, 20, 4).
+.decl q(a: int64, p: pair/2 inline, z: int64)
+q(A, X, Y, Z) :- m(A, X, Y, Z).
+.decl n(a: int64, c: pair(symbol, float) inline, z: symbol)
+n(1, "zz", 2.5, "t").
+.decl o(a: int64, c: pair(symbol, float) inline, z: symbol)
+o(A, S, F, Z) :- n(A, S, F, Z).
+"""
+
+
+def test_relation_aligns_columns_after_inline_compound():
+    """#258: inline compounds consume `compound_arity` cells without shifting later columns."""
+    with BatchProgram.from_string(_INLINE_COMPOUND_SRC) as bp:
+        res = bp.evaluate()
+        try:
+            assert res.relation("q") == [(1, (10, 20), 4)]
+            assert list(res.relation_iter("q")) == [(1, (10, 20), 4)]
+            assert res.relation("o") == [(1, (1, 2.5), "t")]
+            assert list(res.relation_iter("o")) == [(1, (1, 2.5), "t")]
+            assert res.relation("o", decode_symbols=False) == [(1, (1, 2.5), "2")]
+        finally:
+            res.close()
+
+
+@pytest.mark.parametrize("csv_row", ["1,2,3\n", "1,2,3,4,5\n"])
+def test_read_csv_rejects_row_width_mismatch(tmp_path: Path, csv_row: str):
+    """#258: rows whose width disagrees with the schema raise ExecError instead of truncating."""
+    with BatchProgram.from_string(_INLINE_COMPOUND_SRC) as bp:
+        schema = bp.program.schema("q")
+        assert schema is not None
+        res = bp.evaluate()
+        try:
+            bad = tmp_path / "bad.csv"
+            bad.write_text(csv_row, encoding="utf-8")
+            with pytest.raises(ExecError, match="row width mismatch"):
+                list(res._read_csv(str(bad), schema))
+        finally:
+            res.close()
