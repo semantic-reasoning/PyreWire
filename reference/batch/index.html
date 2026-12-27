@@ -2191,9 +2191,7 @@ until the result is closed or garbage collected.</p>
 <span class="normal"><a href="#pyrewire.batch.Result--source--__codelineno-0-466">466</a></span>
 <span class="normal"><a href="#pyrewire.batch.Result--source--__codelineno-0-467">467</a></span>
 <span class="normal"><a href="#pyrewire.batch.Result--source--__codelineno-0-468">468</a></span>
-<span class="normal"><a href="#pyrewire.batch.Result--source--__codelineno-0-469">469</a></span>
-<span class="normal"><a href="#pyrewire.batch.Result--source--__codelineno-0-470">470</a></span>
-<span class="normal"><a href="#pyrewire.batch.Result--source--__codelineno-0-471">471</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire.batch.Result--source--__codelineno-0-229" name="pyrewire.batch.Result--source--__codelineno-0-229"></a><span class="k">class</span><span class="w"> </span><span class="nc">Result</span><span class="p">(</span><span class="n">contextlib</span><span class="o">.</span><span class="n">AbstractContextManager</span><span class="p">[</span><span class="s2">"Result"</span><span class="p">]):</span>
+<span class="normal"><a href="#pyrewire.batch.Result--source--__codelineno-0-469">469</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire.batch.Result--source--__codelineno-0-229" name="pyrewire.batch.Result--source--__codelineno-0-229"></a><span class="k">class</span><span class="w"> </span><span class="nc">Result</span><span class="p">(</span><span class="n">contextlib</span><span class="o">.</span><span class="n">AbstractContextManager</span><span class="p">[</span><span class="s2">"Result"</span><span class="p">]):</span>
 <a id="pyrewire.batch.Result--source--__codelineno-0-230" name="pyrewire.batch.Result--source--__codelineno-0-230"></a><span class="w">    </span><span class="sd">"""Lazy view over a `wirelog_result_t`.</span>
 <a id="pyrewire.batch.Result--source--__codelineno-0-231" name="pyrewire.batch.Result--source--__codelineno-0-231"></a>
 <a id="pyrewire.batch.Result--source--__codelineno-0-232" name="pyrewire.batch.Result--source--__codelineno-0-232"></a><span class="sd">    Owns the handle, and borrows the parsed wirelog program for schema</span>
@@ -2355,87 +2353,85 @@ until the result is closed or garbage collected.</p>
 <a id="pyrewire.batch.Result--source--__codelineno-0-388" name="pyrewire.batch.Result--source--__codelineno-0-388"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">relation_iter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">decode_symbols</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">]]:</span>
 <a id="pyrewire.batch.Result--source--__codelineno-0-389" name="pyrewire.batch.Result--source--__codelineno-0-389"></a><span class="w">        </span><span class="sd">"""Yield the tuples of `name`, converted exactly as `relation` does.</span>
 <a id="pyrewire.batch.Result--source--__codelineno-0-390" name="pyrewire.batch.Result--source--__codelineno-0-390"></a>
-<a id="pyrewire.batch.Result--source--__codelineno-0-391" name="pyrewire.batch.Result--source--__codelineno-0-391"></a><span class="sd">        &lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-392" name="pyrewire.batch.Result--source--__codelineno-0-392"></a><span class="sd">                This materialises the whole relation first, and `STRING` columns</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-393" name="pyrewire.batch.Result--source--__codelineno-0-393"></a><span class="sd">                are intern ids as decimal `str`, as described in `relation`.</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-394" name="pyrewire.batch.Result--source--__codelineno-0-394"></a>
-<a id="pyrewire.batch.Result--source--__codelineno-0-395" name="pyrewire.batch.Result--source--__codelineno-0-395"></a><span class="sd">                Args:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-396" name="pyrewire.batch.Result--source--__codelineno-0-396"></a><span class="sd">                    name: Name of a derived (IDB) relation.</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-397" name="pyrewire.batch.Result--source--__codelineno-0-397"></a>
-<a id="pyrewire.batch.Result--source--__codelineno-0-398" name="pyrewire.batch.Result--source--__codelineno-0-398"></a><span class="sd">                Yields:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-399" name="pyrewire.batch.Result--source--__codelineno-0-399"></a><span class="sd">                    One tuple per row; nothing for a derived relation with no</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-400" name="pyrewire.batch.Result--source--__codelineno-0-400"></a><span class="sd">                    tuples.</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-401" name="pyrewire.batch.Result--source--__codelineno-0-401"></a>
-<a id="pyrewire.batch.Result--source--__codelineno-0-402" name="pyrewire.batch.Result--source--__codelineno-0-402"></a><span class="sd">                Raises:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-403" name="pyrewire.batch.Result--source--__codelineno-0-403"></a><span class="sd">                    ExecError: In the cases `relation` raises it, when iteration</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-404" name="pyrewire.batch.Result--source--__codelineno-0-404"></a><span class="sd">                        starts.</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-405" name="pyrewire.batch.Result--source--__codelineno-0-405"></a><span class="sd">        =======</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-406" name="pyrewire.batch.Result--source--__codelineno-0-406"></a><span class="sd">                This materialises the whole relation first.</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-407" name="pyrewire.batch.Result--source--__codelineno-0-407"></a><span class="sd">        &gt;&gt;&gt;&gt;&gt;&gt;&gt; 95198ce (feat: decode symbol ids with wirelog 0.74.0 reverse lookup (#257))</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-408" name="pyrewire.batch.Result--source--__codelineno-0-408"></a><span class="sd">                """</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-409" name="pyrewire.batch.Result--source--__codelineno-0-409"></a>        <span class="k">yield from</span> <span class="bp">self</span><span class="o">.</span><span class="n">relation</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">decode_symbols</span><span class="o">=</span><span class="n">decode_symbols</span><span class="p">)</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-410" name="pyrewire.batch.Result--source--__codelineno-0-410"></a>
-<a id="pyrewire.batch.Result--source--__codelineno-0-411" name="pyrewire.batch.Result--source--__codelineno-0-411"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_read_csv</span><span class="p">(</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-412" name="pyrewire.batch.Result--source--__codelineno-0-412"></a>        <span class="bp">self</span><span class="p">,</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-413" name="pyrewire.batch.Result--source--__codelineno-0-413"></a>        <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-414" name="pyrewire.batch.Result--source--__codelineno-0-414"></a>        <span class="n">schema</span><span class="p">:</span> <span class="n">Schema</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-415" name="pyrewire.batch.Result--source--__codelineno-0-415"></a>        <span class="n">intern_handle</span><span class="p">:</span> <span class="n">InternHandle</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-416" name="pyrewire.batch.Result--source--__codelineno-0-416"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">]]:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-417" name="pyrewire.batch.Result--source--__codelineno-0-417"></a>        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">fh</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-418" name="pyrewire.batch.Result--source--__codelineno-0-418"></a>            <span class="k">for</span> <span class="n">raw</span> <span class="ow">in</span> <span class="n">csv</span><span class="o">.</span><span class="n">reader</span><span class="p">(</span><span class="n">fh</span><span class="p">):</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-419" name="pyrewire.batch.Result--source--__codelineno-0-419"></a>                <span class="k">if</span> <span class="ow">not</span> <span class="n">raw</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-420" name="pyrewire.batch.Result--source--__codelineno-0-420"></a>                    <span class="k">continue</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-421" name="pyrewire.batch.Result--source--__codelineno-0-421"></a>                <span class="k">if</span> <span class="n">schema</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-422" name="pyrewire.batch.Result--source--__codelineno-0-422"></a>                    <span class="k">yield</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-423" name="pyrewire.batch.Result--source--__codelineno-0-423"></a>                    <span class="k">continue</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-424" name="pyrewire.batch.Result--source--__codelineno-0-424"></a>                <span class="n">converted</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-425" name="pyrewire.batch.Result--source--__codelineno-0-425"></a>                <span class="k">for</span> <span class="n">col</span><span class="p">,</span> <span class="n">cell</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">schema</span><span class="o">.</span><span class="n">columns</span><span class="p">,</span> <span class="n">raw</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-426" name="pyrewire.batch.Result--source--__codelineno-0-426"></a>                    <span class="k">if</span> <span class="n">col</span><span class="o">.</span><span class="n">type</span> <span class="ow">in</span> <span class="p">(</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-427" name="pyrewire.batch.Result--source--__codelineno-0-427"></a>                        <span class="n">ColumnType</span><span class="o">.</span><span class="n">INT32</span><span class="p">,</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-428" name="pyrewire.batch.Result--source--__codelineno-0-428"></a>                        <span class="n">ColumnType</span><span class="o">.</span><span class="n">INT64</span><span class="p">,</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-429" name="pyrewire.batch.Result--source--__codelineno-0-429"></a>                        <span class="n">ColumnType</span><span class="o">.</span><span class="n">UINT32</span><span class="p">,</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-430" name="pyrewire.batch.Result--source--__codelineno-0-430"></a>                        <span class="n">ColumnType</span><span class="o">.</span><span class="n">UINT64</span><span class="p">,</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-431" name="pyrewire.batch.Result--source--__codelineno-0-431"></a>                    <span class="p">):</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-432" name="pyrewire.batch.Result--source--__codelineno-0-432"></a>                        <span class="n">converted</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">cell</span><span class="p">))</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-433" name="pyrewire.batch.Result--source--__codelineno-0-433"></a>                    <span class="k">elif</span> <span class="n">col</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="n">ColumnType</span><span class="o">.</span><span class="n">FLOAT</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-434" name="pyrewire.batch.Result--source--__codelineno-0-434"></a>                        <span class="n">converted</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">cell</span><span class="p">))</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-435" name="pyrewire.batch.Result--source--__codelineno-0-435"></a>                    <span class="k">elif</span> <span class="n">col</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="n">ColumnType</span><span class="o">.</span><span class="n">BOOL</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-436" name="pyrewire.batch.Result--source--__codelineno-0-436"></a>                        <span class="n">converted</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">cell</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"1"</span><span class="p">,</span> <span class="s2">"true"</span><span class="p">,</span> <span class="s2">"t"</span><span class="p">))</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-437" name="pyrewire.batch.Result--source--__codelineno-0-437"></a>                    <span class="k">elif</span> <span class="n">col</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="n">ColumnType</span><span class="o">.</span><span class="n">STRING</span> <span class="ow">and</span> <span class="n">intern_handle</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-438" name="pyrewire.batch.Result--source--__codelineno-0-438"></a>                        <span class="k">try</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-439" name="pyrewire.batch.Result--source--__codelineno-0-439"></a>                            <span class="n">sid</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">cell</span><span class="p">)</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-440" name="pyrewire.batch.Result--source--__codelineno-0-440"></a>                        <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-441" name="pyrewire.batch.Result--source--__codelineno-0-441"></a>                            <span class="n">converted</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">cell</span><span class="p">)</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-442" name="pyrewire.batch.Result--source--__codelineno-0-442"></a>                        <span class="k">else</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-443" name="pyrewire.batch.Result--source--__codelineno-0-443"></a>                            <span class="n">text</span> <span class="o">=</span> <span class="n">LIB</span><span class="o">.</span><span class="n">wirelog_intern_reverse</span><span class="p">(</span><span class="n">intern_handle</span><span class="p">,</span> <span class="n">ctypes</span><span class="o">.</span><span class="n">c_int64</span><span class="p">(</span><span class="n">sid</span><span class="p">))</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-444" name="pyrewire.batch.Result--source--__codelineno-0-444"></a>                            <span class="n">converted</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">if</span> <span class="n">text</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">cell</span><span class="p">)</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-445" name="pyrewire.batch.Result--source--__codelineno-0-445"></a>                    <span class="k">else</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-446" name="pyrewire.batch.Result--source--__codelineno-0-446"></a>                        <span class="n">converted</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">cell</span><span class="p">)</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-447" name="pyrewire.batch.Result--source--__codelineno-0-447"></a>                <span class="k">yield</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">converted</span><span class="p">)</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-391" name="pyrewire.batch.Result--source--__codelineno-0-391"></a><span class="sd">        This materialises the whole relation first.</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-392" name="pyrewire.batch.Result--source--__codelineno-0-392"></a>
+<a id="pyrewire.batch.Result--source--__codelineno-0-393" name="pyrewire.batch.Result--source--__codelineno-0-393"></a><span class="sd">        Args:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-394" name="pyrewire.batch.Result--source--__codelineno-0-394"></a><span class="sd">            name: Name of a derived (IDB) relation.</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-395" name="pyrewire.batch.Result--source--__codelineno-0-395"></a><span class="sd">            decode_symbols: When True (the default), decode `STRING`</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-396" name="pyrewire.batch.Result--source--__codelineno-0-396"></a><span class="sd">                columns from intern ids back into symbol text, as</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-397" name="pyrewire.batch.Result--source--__codelineno-0-397"></a><span class="sd">                `relation` does.</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-398" name="pyrewire.batch.Result--source--__codelineno-0-398"></a>
+<a id="pyrewire.batch.Result--source--__codelineno-0-399" name="pyrewire.batch.Result--source--__codelineno-0-399"></a><span class="sd">        Yields:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-400" name="pyrewire.batch.Result--source--__codelineno-0-400"></a><span class="sd">            One tuple per row; nothing for a derived relation with no</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-401" name="pyrewire.batch.Result--source--__codelineno-0-401"></a><span class="sd">            tuples.</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-402" name="pyrewire.batch.Result--source--__codelineno-0-402"></a>
+<a id="pyrewire.batch.Result--source--__codelineno-0-403" name="pyrewire.batch.Result--source--__codelineno-0-403"></a><span class="sd">        Raises:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-404" name="pyrewire.batch.Result--source--__codelineno-0-404"></a><span class="sd">            ExecError: In the cases `relation` raises it, when iteration</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-405" name="pyrewire.batch.Result--source--__codelineno-0-405"></a><span class="sd">                starts.</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-406" name="pyrewire.batch.Result--source--__codelineno-0-406"></a><span class="sd">        """</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-407" name="pyrewire.batch.Result--source--__codelineno-0-407"></a>        <span class="k">yield from</span> <span class="bp">self</span><span class="o">.</span><span class="n">relation</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">decode_symbols</span><span class="o">=</span><span class="n">decode_symbols</span><span class="p">)</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-408" name="pyrewire.batch.Result--source--__codelineno-0-408"></a>
+<a id="pyrewire.batch.Result--source--__codelineno-0-409" name="pyrewire.batch.Result--source--__codelineno-0-409"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_read_csv</span><span class="p">(</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-410" name="pyrewire.batch.Result--source--__codelineno-0-410"></a>        <span class="bp">self</span><span class="p">,</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-411" name="pyrewire.batch.Result--source--__codelineno-0-411"></a>        <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-412" name="pyrewire.batch.Result--source--__codelineno-0-412"></a>        <span class="n">schema</span><span class="p">:</span> <span class="n">Schema</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-413" name="pyrewire.batch.Result--source--__codelineno-0-413"></a>        <span class="n">intern_handle</span><span class="p">:</span> <span class="n">InternHandle</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-414" name="pyrewire.batch.Result--source--__codelineno-0-414"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">]]:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-415" name="pyrewire.batch.Result--source--__codelineno-0-415"></a>        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">fh</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-416" name="pyrewire.batch.Result--source--__codelineno-0-416"></a>            <span class="k">for</span> <span class="n">raw</span> <span class="ow">in</span> <span class="n">csv</span><span class="o">.</span><span class="n">reader</span><span class="p">(</span><span class="n">fh</span><span class="p">):</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-417" name="pyrewire.batch.Result--source--__codelineno-0-417"></a>                <span class="k">if</span> <span class="ow">not</span> <span class="n">raw</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-418" name="pyrewire.batch.Result--source--__codelineno-0-418"></a>                    <span class="k">continue</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-419" name="pyrewire.batch.Result--source--__codelineno-0-419"></a>                <span class="k">if</span> <span class="n">schema</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-420" name="pyrewire.batch.Result--source--__codelineno-0-420"></a>                    <span class="k">yield</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-421" name="pyrewire.batch.Result--source--__codelineno-0-421"></a>                    <span class="k">continue</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-422" name="pyrewire.batch.Result--source--__codelineno-0-422"></a>                <span class="n">converted</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-423" name="pyrewire.batch.Result--source--__codelineno-0-423"></a>                <span class="k">for</span> <span class="n">col</span><span class="p">,</span> <span class="n">cell</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">schema</span><span class="o">.</span><span class="n">columns</span><span class="p">,</span> <span class="n">raw</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-424" name="pyrewire.batch.Result--source--__codelineno-0-424"></a>                    <span class="k">if</span> <span class="n">col</span><span class="o">.</span><span class="n">type</span> <span class="ow">in</span> <span class="p">(</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-425" name="pyrewire.batch.Result--source--__codelineno-0-425"></a>                        <span class="n">ColumnType</span><span class="o">.</span><span class="n">INT32</span><span class="p">,</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-426" name="pyrewire.batch.Result--source--__codelineno-0-426"></a>                        <span class="n">ColumnType</span><span class="o">.</span><span class="n">INT64</span><span class="p">,</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-427" name="pyrewire.batch.Result--source--__codelineno-0-427"></a>                        <span class="n">ColumnType</span><span class="o">.</span><span class="n">UINT32</span><span class="p">,</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-428" name="pyrewire.batch.Result--source--__codelineno-0-428"></a>                        <span class="n">ColumnType</span><span class="o">.</span><span class="n">UINT64</span><span class="p">,</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-429" name="pyrewire.batch.Result--source--__codelineno-0-429"></a>                    <span class="p">):</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-430" name="pyrewire.batch.Result--source--__codelineno-0-430"></a>                        <span class="n">converted</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">cell</span><span class="p">))</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-431" name="pyrewire.batch.Result--source--__codelineno-0-431"></a>                    <span class="k">elif</span> <span class="n">col</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="n">ColumnType</span><span class="o">.</span><span class="n">FLOAT</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-432" name="pyrewire.batch.Result--source--__codelineno-0-432"></a>                        <span class="n">converted</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">cell</span><span class="p">))</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-433" name="pyrewire.batch.Result--source--__codelineno-0-433"></a>                    <span class="k">elif</span> <span class="n">col</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="n">ColumnType</span><span class="o">.</span><span class="n">BOOL</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-434" name="pyrewire.batch.Result--source--__codelineno-0-434"></a>                        <span class="n">converted</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">cell</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"1"</span><span class="p">,</span> <span class="s2">"true"</span><span class="p">,</span> <span class="s2">"t"</span><span class="p">))</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-435" name="pyrewire.batch.Result--source--__codelineno-0-435"></a>                    <span class="k">elif</span> <span class="n">col</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="n">ColumnType</span><span class="o">.</span><span class="n">STRING</span> <span class="ow">and</span> <span class="n">intern_handle</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-436" name="pyrewire.batch.Result--source--__codelineno-0-436"></a>                        <span class="k">try</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-437" name="pyrewire.batch.Result--source--__codelineno-0-437"></a>                            <span class="n">sid</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">cell</span><span class="p">)</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-438" name="pyrewire.batch.Result--source--__codelineno-0-438"></a>                        <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-439" name="pyrewire.batch.Result--source--__codelineno-0-439"></a>                            <span class="n">converted</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">cell</span><span class="p">)</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-440" name="pyrewire.batch.Result--source--__codelineno-0-440"></a>                        <span class="k">else</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-441" name="pyrewire.batch.Result--source--__codelineno-0-441"></a>                            <span class="n">text</span> <span class="o">=</span> <span class="n">LIB</span><span class="o">.</span><span class="n">wirelog_intern_reverse</span><span class="p">(</span><span class="n">intern_handle</span><span class="p">,</span> <span class="n">ctypes</span><span class="o">.</span><span class="n">c_int64</span><span class="p">(</span><span class="n">sid</span><span class="p">))</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-442" name="pyrewire.batch.Result--source--__codelineno-0-442"></a>                            <span class="n">converted</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">if</span> <span class="n">text</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">cell</span><span class="p">)</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-443" name="pyrewire.batch.Result--source--__codelineno-0-443"></a>                    <span class="k">else</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-444" name="pyrewire.batch.Result--source--__codelineno-0-444"></a>                        <span class="n">converted</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">cell</span><span class="p">)</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-445" name="pyrewire.batch.Result--source--__codelineno-0-445"></a>                <span class="k">yield</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">converted</span><span class="p">)</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-446" name="pyrewire.batch.Result--source--__codelineno-0-446"></a>
+<a id="pyrewire.batch.Result--source--__codelineno-0-447" name="pyrewire.batch.Result--source--__codelineno-0-447"></a>    <span class="c1"># --- lifecycle ----------------------------------------------------------</span>
 <a id="pyrewire.batch.Result--source--__codelineno-0-448" name="pyrewire.batch.Result--source--__codelineno-0-448"></a>
-<a id="pyrewire.batch.Result--source--__codelineno-0-449" name="pyrewire.batch.Result--source--__codelineno-0-449"></a>    <span class="c1"># --- lifecycle ----------------------------------------------------------</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-450" name="pyrewire.batch.Result--source--__codelineno-0-450"></a>
-<a id="pyrewire.batch.Result--source--__codelineno-0-451" name="pyrewire.batch.Result--source--__codelineno-0-451"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_check_open</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-452" name="pyrewire.batch.Result--source--__codelineno-0-452"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-453" name="pyrewire.batch.Result--source--__codelineno-0-453"></a>            <span class="k">raise</span> <span class="n">ExecError</span><span class="p">(</span><span class="s2">"Result is closed"</span><span class="p">)</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-454" name="pyrewire.batch.Result--source--__codelineno-0-454"></a>
-<a id="pyrewire.batch.Result--source--__codelineno-0-455" name="pyrewire.batch.Result--source--__codelineno-0-455"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-456" name="pyrewire.batch.Result--source--__codelineno-0-456"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span> <span class="o">=</span> <span class="kc">True</span>  <span class="c1"># first, so an interrupted close() refuses further calls</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-457" name="pyrewire.batch.Result--source--__codelineno-0-457"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_owned</span><span class="o">.</span><span class="n">free</span><span class="p">()</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-458" name="pyrewire.batch.Result--source--__codelineno-0-458"></a>
-<a id="pyrewire.batch.Result--source--__codelineno-0-459" name="pyrewire.batch.Result--source--__codelineno-0-459"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__exit__</span><span class="p">(</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-460" name="pyrewire.batch.Result--source--__codelineno-0-460"></a>        <span class="bp">self</span><span class="p">,</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-461" name="pyrewire.batch.Result--source--__codelineno-0-461"></a>        <span class="n">exc_type</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="ne">BaseException</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-462" name="pyrewire.batch.Result--source--__codelineno-0-462"></a>        <span class="n">exc</span><span class="p">:</span> <span class="ne">BaseException</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-463" name="pyrewire.batch.Result--source--__codelineno-0-463"></a>        <span class="n">tb</span><span class="p">:</span> <span class="n">TracebackType</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-464" name="pyrewire.batch.Result--source--__codelineno-0-464"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-465" name="pyrewire.batch.Result--source--__codelineno-0-465"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-466" name="pyrewire.batch.Result--source--__codelineno-0-466"></a>
-<a id="pyrewire.batch.Result--source--__codelineno-0-467" name="pyrewire.batch.Result--source--__codelineno-0-467"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__del__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-468" name="pyrewire.batch.Result--source--__codelineno-0-468"></a>        <span class="k">try</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-469" name="pyrewire.batch.Result--source--__codelineno-0-469"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-470" name="pyrewire.batch.Result--source--__codelineno-0-470"></a>        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
-<a id="pyrewire.batch.Result--source--__codelineno-0-471" name="pyrewire.batch.Result--source--__codelineno-0-471"></a>            <span class="k">pass</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-449" name="pyrewire.batch.Result--source--__codelineno-0-449"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_check_open</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-450" name="pyrewire.batch.Result--source--__codelineno-0-450"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-451" name="pyrewire.batch.Result--source--__codelineno-0-451"></a>            <span class="k">raise</span> <span class="n">ExecError</span><span class="p">(</span><span class="s2">"Result is closed"</span><span class="p">)</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-452" name="pyrewire.batch.Result--source--__codelineno-0-452"></a>
+<a id="pyrewire.batch.Result--source--__codelineno-0-453" name="pyrewire.batch.Result--source--__codelineno-0-453"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-454" name="pyrewire.batch.Result--source--__codelineno-0-454"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span> <span class="o">=</span> <span class="kc">True</span>  <span class="c1"># first, so an interrupted close() refuses further calls</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-455" name="pyrewire.batch.Result--source--__codelineno-0-455"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_owned</span><span class="o">.</span><span class="n">free</span><span class="p">()</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-456" name="pyrewire.batch.Result--source--__codelineno-0-456"></a>
+<a id="pyrewire.batch.Result--source--__codelineno-0-457" name="pyrewire.batch.Result--source--__codelineno-0-457"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__exit__</span><span class="p">(</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-458" name="pyrewire.batch.Result--source--__codelineno-0-458"></a>        <span class="bp">self</span><span class="p">,</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-459" name="pyrewire.batch.Result--source--__codelineno-0-459"></a>        <span class="n">exc_type</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="ne">BaseException</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-460" name="pyrewire.batch.Result--source--__codelineno-0-460"></a>        <span class="n">exc</span><span class="p">:</span> <span class="ne">BaseException</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-461" name="pyrewire.batch.Result--source--__codelineno-0-461"></a>        <span class="n">tb</span><span class="p">:</span> <span class="n">TracebackType</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-462" name="pyrewire.batch.Result--source--__codelineno-0-462"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-463" name="pyrewire.batch.Result--source--__codelineno-0-463"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-464" name="pyrewire.batch.Result--source--__codelineno-0-464"></a>
+<a id="pyrewire.batch.Result--source--__codelineno-0-465" name="pyrewire.batch.Result--source--__codelineno-0-465"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__del__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-466" name="pyrewire.batch.Result--source--__codelineno-0-466"></a>        <span class="k">try</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-467" name="pyrewire.batch.Result--source--__codelineno-0-467"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-468" name="pyrewire.batch.Result--source--__codelineno-0-468"></a>        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+<a id="pyrewire.batch.Result--source--__codelineno-0-469" name="pyrewire.batch.Result--source--__codelineno-0-469"></a>            <span class="k">pass</span>
 </code></pre></div></td></tr></table></div>
               </details>
 
@@ -3235,37 +3231,113 @@ relation.</p>
     <div class="doc doc-contents ">
 
         <p>Yield the tuples of <code>name</code>, converted exactly as <code>relation</code> does.</p>
-<p>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
-        This materialises the whole relation first, and <code>STRING</code> columns
-        are intern ids as decimal <code>str</code>, as described in <code>relation</code>.</p>
-<div class="highlight"><pre><span></span><code>    Args:
-        name: Name of a derived (IDB) relation.
+<p>This materialises the whole relation first.</p>
 
-    Yields:
-        One tuple per row; nothing for a derived relation with no
-        tuples.
 
-    Raises:
-        ExecError: In the cases `relation` raises it, when iteration
-            starts.
-</code></pre></div>
-<p>=======
-        This materialises the whole relation first.</p>
-<blockquote>
-<blockquote>
-<blockquote>
-<blockquote>
-<blockquote>
-<blockquote>
-<blockquote>
-<p>95198ce (feat: decode symbol ids with wirelog 0.74.0 reverse lookup (#257))</p>
-</blockquote>
-</blockquote>
-</blockquote>
-</blockquote>
-</blockquote>
-</blockquote>
-</blockquote>
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>name</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Name of a derived (IDB) relation.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>decode_symbols</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>When True (the default), decode <code>STRING</code>
+columns from intern ids back into symbol text, as
+<code>relation</code> does.</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Yields:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>One tuple per row; nothing for a derived relation with no</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code>...</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>tuples.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="pyrewire.ExecError (pyrewire._core.errors.ExecError)" href="../errors/#pyrewire.ExecError">ExecError</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>In the cases <code>relation</code> raises it, when iteration
+starts.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
             <details class="mkdocstrings-source">
@@ -3289,30 +3361,26 @@ relation.</p>
 <span class="normal"><a href="#pyrewire.batch.Result.relation_iter--source--__codelineno-0-404">404</a></span>
 <span class="normal"><a href="#pyrewire.batch.Result.relation_iter--source--__codelineno-0-405">405</a></span>
 <span class="normal"><a href="#pyrewire.batch.Result.relation_iter--source--__codelineno-0-406">406</a></span>
-<span class="normal"><a href="#pyrewire.batch.Result.relation_iter--source--__codelineno-0-407">407</a></span>
-<span class="normal"><a href="#pyrewire.batch.Result.relation_iter--source--__codelineno-0-408">408</a></span>
-<span class="normal"><a href="#pyrewire.batch.Result.relation_iter--source--__codelineno-0-409">409</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-388" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-388"></a><span class="k">def</span><span class="w"> </span><span class="nf">relation_iter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">decode_symbols</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">]]:</span>
+<span class="normal"><a href="#pyrewire.batch.Result.relation_iter--source--__codelineno-0-407">407</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-388" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-388"></a><span class="k">def</span><span class="w"> </span><span class="nf">relation_iter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">decode_symbols</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">]]:</span>
 <a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-389" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-389"></a><span class="w">    </span><span class="sd">"""Yield the tuples of `name`, converted exactly as `relation` does.</span>
 <a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-390" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-390"></a>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-391" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-391"></a><span class="sd">    &lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-392" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-392"></a><span class="sd">            This materialises the whole relation first, and `STRING` columns</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-393" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-393"></a><span class="sd">            are intern ids as decimal `str`, as described in `relation`.</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-394" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-394"></a>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-395" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-395"></a><span class="sd">            Args:</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-396" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-396"></a><span class="sd">                name: Name of a derived (IDB) relation.</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-397" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-397"></a>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-398" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-398"></a><span class="sd">            Yields:</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-399" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-399"></a><span class="sd">                One tuple per row; nothing for a derived relation with no</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-400" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-400"></a><span class="sd">                tuples.</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-401" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-401"></a>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-402" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-402"></a><span class="sd">            Raises:</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-403" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-403"></a><span class="sd">                ExecError: In the cases `relation` raises it, when iteration</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-404" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-404"></a><span class="sd">                    starts.</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-405" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-405"></a><span class="sd">    =======</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-406" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-406"></a><span class="sd">            This materialises the whole relation first.</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-407" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-407"></a><span class="sd">    &gt;&gt;&gt;&gt;&gt;&gt;&gt; 95198ce (feat: decode symbol ids with wirelog 0.74.0 reverse lookup (#257))</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-408" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-408"></a><span class="sd">            """</span>
-<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-409" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-409"></a>    <span class="k">yield from</span> <span class="bp">self</span><span class="o">.</span><span class="n">relation</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">decode_symbols</span><span class="o">=</span><span class="n">decode_symbols</span><span class="p">)</span>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-391" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-391"></a><span class="sd">    This materialises the whole relation first.</span>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-392" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-392"></a>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-393" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-393"></a><span class="sd">    Args:</span>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-394" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-394"></a><span class="sd">        name: Name of a derived (IDB) relation.</span>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-395" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-395"></a><span class="sd">        decode_symbols: When True (the default), decode `STRING`</span>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-396" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-396"></a><span class="sd">            columns from intern ids back into symbol text, as</span>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-397" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-397"></a><span class="sd">            `relation` does.</span>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-398" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-398"></a>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-399" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-399"></a><span class="sd">    Yields:</span>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-400" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-400"></a><span class="sd">        One tuple per row; nothing for a derived relation with no</span>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-401" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-401"></a><span class="sd">        tuples.</span>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-402" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-402"></a>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-403" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-403"></a><span class="sd">    Raises:</span>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-404" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-404"></a><span class="sd">        ExecError: In the cases `relation` raises it, when iteration</span>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-405" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-405"></a><span class="sd">            starts.</span>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-406" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-406"></a><span class="sd">    """</span>
+<a id="pyrewire.batch.Result.relation_iter--source--__codelineno-0-407" name="pyrewire.batch.Result.relation_iter--source--__codelineno-0-407"></a>    <span class="k">yield from</span> <span class="bp">self</span><span class="o">.</span><span class="n">relation</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">decode_symbols</span><span class="o">=</span><span class="n">decode_symbols</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

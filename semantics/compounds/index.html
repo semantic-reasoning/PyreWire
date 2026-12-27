@@ -1108,6 +1108,10 @@ undefined behaviour on the C side; PyreWire's
   — <strong>escalated.</strong> The compound arena's epoch is exhausted; the
   session must be reopened or the compound throughput reduced.</li>
 </ul>
+<p><code>make_compound</code> can also raise
+<a class="autorefs autorefs-internal" title="pyrewire.MemoryBudgetError" href="../../reference/errors/#pyrewire.MemoryBudgetError"><code>MemoryBudgetError</code></a> when wirelog's
+managed-memory budget refuses the allocation; see
+<a href="../../reference/errors/#memory-budget-and-iteration-limit">Errors</a>.</p>
 <h3 id="retry-loop-for-compoundbusyerror">Retry loop for CompoundBusyError<a class="headerlink" href="#retry-loop-for-compoundbusyerror" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyrewire</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
