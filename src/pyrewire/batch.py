@@ -367,6 +367,8 @@ class Result(contextlib.AbstractContextManager["Result"]):
         wirelog reports a schema with no columns, so every row is
         returned as a `tuple` of the raw CSV cells as `str` without type
         conversion or symbol decoding.
+        A relation with no columns, such as `.decl p()`, returns `[()]`
+        when it holds and `[]` when it is empty.
 
         The conversion also works after the `Program` or `BatchProgram`
         that produced this result is closed, for example by leaving its
@@ -448,12 +450,16 @@ class Result(contextlib.AbstractContextManager["Result"]):
             if schema is not None
             else 0
         )
+        # wirelog writes a row of a relation with no columns as a blank line
+        # (wirelog.h, wirelog_result_write_csv), so a blank line is a row:
+        # `()` for no columns, a width mismatch for a schema with columns.
+        # A non-empty row with no columns comes from a rule head without a
+        # `.decl`, whose schema wirelog reports with no columns: its raw
+        # cells are returned as `str`.
         with open(path, newline="", encoding="utf-8") as fh:
             for raw in csv.reader(fh):
                 if schema is None or not schema.columns:
                     yield tuple(raw)
-                    continue
-                if not raw:
                     continue
                 if len(raw) != expected_width:
                     raise ExecError(

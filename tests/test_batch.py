@@ -452,7 +452,7 @@ def test_relation_aligns_columns_after_inline_compound():
             res.close()
 
 
-@pytest.mark.parametrize("csv_row", ["1,2,3\n", "1,2,3,4,5\n"])
+@pytest.mark.parametrize("csv_row", ["1,2,3\n", "1,2,3,4,5\n", "\n"])
 def test_read_csv_rejects_row_width_mismatch(tmp_path: Path, csv_row: str):
     """#258: rows whose width disagrees with the schema raise ExecError instead of truncating."""
     with BatchProgram.from_string(_INLINE_COMPOUND_SRC) as bp:
@@ -508,12 +508,17 @@ q() :- f(_).
 .decl empty_p()
 empty_p() :- f(X), X < 0.
 empty_q() :- f(X), X < 0.
+.decl r(a: int64)
+r(X) :- f(X).
 """
 
 
-def test_relation_returns_nullary_tuple_for_zero_arity_heads():
-    """#259: 0-arity relations with a tuple return [()] (declared and undeclared)."""
+@pytest.mark.parametrize("optimize", [False, True], ids=["plain", "optimized"])
+def test_relation_returns_nullary_tuple_for_zero_arity_heads(optimize: bool):
+    """#259, #274: 0-arity relations with a tuple return [()] (declared and undeclared)."""
     with BatchProgram.from_string(_NULLARY_HEAD_SRC) as bp:
+        if optimize:
+            bp.optimize()
         res = bp.evaluate()
         try:
             for name in ("p", "q"):
@@ -524,5 +529,6 @@ def test_relation_returns_nullary_tuple_for_zero_arity_heads():
                 assert res.cardinality(name) == 0
                 assert res.relation(name) == []
                 assert list(res.relation_iter(name)) == []
+            assert res.relation("r") == [(1,)]
         finally:
             res.close()
