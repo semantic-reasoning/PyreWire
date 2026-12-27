@@ -172,6 +172,10 @@ wirelog floor and a validated wirelog ref (see
   the adapter as a symbol id. Inside `read()`, the existing wrapper turns
   that into `WirelogIOError` with the `WirelogInternError` as
   `__cause__`. (#260)
+- `error_string()` and `check()` no longer pass integers outside the
+  signed 32-bit C `int` range to `wirelog_error_string`, preventing
+  ctypes `c_int` wraparound from describing an out-of-range code as a
+  different wirelog error. (#269)
 - `Result.relation()` and `relation_iter()` return no rows, and
   `write_csv()` writes an empty file, for a derived relation with no
   tuples. Before, all three raised `ExecError`, the same error as for a
