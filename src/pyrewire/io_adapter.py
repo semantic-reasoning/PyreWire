@@ -27,7 +27,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import Any, Protocol, runtime_checkable
 
 from ._core._libc import libc_free, libc_malloc
-from ._core.errors import WirelogIOError
+from ._core.errors import WirelogInternError, WirelogIOError
 from ._core.escapes import c_callback, interrupted, more_urgent
 from ._core.lanes import check_int64
 from ._ffi import LIB
@@ -84,7 +84,27 @@ class IOContext:
         return s.decode("utf-8", errors="replace") if s else None
 
     def intern_string(self, value: str) -> int:
-        return int(LIB.wirelog_io_ctx_intern_string(self._live(), value.encode("utf-8")))
+        """Intern `value` into the session's symbol table and return its id.
+
+        Since wirelog 0.74.0 (I/O adapter ABI 3), the returned integer is
+        the raw symbol id (`0` is a valid id). When wirelog cannot intern
+        the string (for example under a managed-memory budget refusal), it
+        returns `-1`, which this method turns into `WirelogInternError`.
+
+        Args:
+            value: Symbol text to intern (encoded as UTF-8).
+
+        Returns:
+            Non-negative symbol id assigned by wirelog.
+
+        Raises:
+            WirelogInternError: wirelog failed to intern `value` (return < 0).
+            RuntimeError: Called after the adapter callback has returned.
+        """
+        rc = int(LIB.wirelog_io_ctx_intern_string(self._live(), value.encode("utf-8")))
+        if rc < 0:
+            raise WirelogInternError(f"wirelog failed to intern string {value!r} (rc={rc})")
+        return rc
 
 
 @runtime_checkable

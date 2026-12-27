@@ -16,7 +16,8 @@ Several exception classes have no wirelog `wirelog_error_t` counterpart:
   attempted in the wrong session mode (step/snapshot/query); the session
   must be closed and reopened to switch modes.  It is NOT produced by
   ``check()``.
-- `WirelogInternError` is raised when a reverse-intern lookup fails.
+- `WirelogInternError` is raised when interning a string or a
+  reverse-intern lookup fails.
 - `SourceQueryError` and its subclasses report a non-OK
   `wirelog_source_query_status_t` from the host source inspection calls
   (#205). That status is a separate numeric namespace from
@@ -325,12 +326,14 @@ class WirelogModeError(WirelogError):
 
 
 class WirelogInternError(WirelogError):
-    """Raised when a symbol id cannot be reverse-mapped to its string value.
+    """Raised when interning a string or reverse-mapping a symbol id fails.
 
     This exception has no wirelog C counterpart and is never produced by
-    ``check()``.  It is raised by the intern table when a numeric symbol id
-    is looked up but has no corresponding string entry, indicating an
-    internal consistency error.
+    ``check()``. It is raised when forward interning fails (for example
+    ``InternTable.intern``, ``EasySession.intern``, or
+    ``IOContext.intern_string`` when wirelog returns a negative result, or
+    calling ``intern`` on an advanced ``Session``), or when a numeric
+    symbol id cannot be reverse-mapped by ``InternTable.lookup``.
     """
 
 

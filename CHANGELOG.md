@@ -162,6 +162,11 @@ wirelog floor and a validated wirelog ref (see
   `preview_inline_facts` returned `[]`. (#237)
 
 ### Fixed
+- `IOContext.intern_string()` now raises `WirelogInternError` when
+  wirelog returns a negative result (`-1`) instead of returning `-1` to
+  the adapter as a symbol id. Inside `read()`, the existing wrapper turns
+  that into `WirelogIOError` with the `WirelogInternError` as
+  `__cause__`. (#260)
 - `Result.relation()` and `relation_iter()` return no rows, and
   `write_csv()` writes an empty file, for a derived relation with no
   tuples. Before, all three raised `ExecError`, the same error as for a
