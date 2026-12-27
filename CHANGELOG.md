@@ -167,6 +167,11 @@ wirelog floor and a validated wirelog ref (see
   now reads `unknown error (WIRELOG_ERR_UNKNOWN)`. (#265)
 
 ### Fixed
+- `Result.relation()` and `Result.relation_iter()` now align columns
+  correctly after an `inline` compound column (returning each inline
+  compound as a nested tuple of its slot values) and raise `ExecError`
+  when a CSV row's width does not match the declared schema instead of
+  silently dropping trailing cells. (#258)
 - `IOContext.intern_string()` now raises `WirelogInternError` when
   wirelog returns a negative result (`-1`) instead of returning `-1` to
   the adapter as a symbol id. Inside `read()`, the existing wrapper turns
