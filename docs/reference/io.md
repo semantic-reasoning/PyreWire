@@ -39,7 +39,10 @@ with BatchProgram.from_string(SRC) as program:
   Python `float`.
 - A `symbol` column takes an intern id: store what `ctx.intern_string()`
   returns, unchanged. 0 is a valid id. (With wirelog 0.73.0 it returned the
-  id plus one.)
+  id plus one.) If wirelog cannot intern the string, `ctx.intern_string()`
+  raises [`WirelogInternError`][pyrewire.WirelogInternError], which fails
+  the load with [`WirelogIOError`][pyrewire.WirelogIOError] (`__cause__`
+  is the `WirelogInternError`).
 
 If `read()` raises, or returns a row or cell that cannot be loaded, the load
 fails with [`WirelogIOError`][pyrewire.WirelogIOError] and none of the rows are

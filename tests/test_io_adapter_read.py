@@ -20,7 +20,13 @@ from typing import Any
 import pytest
 
 import pyrewire.io_adapter as io_adapter_mod
-from pyrewire import AsyncBatchProgram, BatchProgram, WirelogError, WirelogIOError
+from pyrewire import (
+    AsyncBatchProgram,
+    BatchProgram,
+    WirelogError,
+    WirelogInternError,
+    WirelogIOError,
+)
 from pyrewire.io_adapter import IOContext, register_adapter, unregister_adapter
 
 INT64_MIN = -(2**63)
@@ -150,6 +156,39 @@ def test_a_symbol_cell_takes_the_id_intern_string_returns(adapter, text, joins):
         assert rows == [("a",)]
     else:
         assert rows == []
+
+
+def test_intern_string_raises_when_wirelog_returns_minus_one(monkeypatch):
+    """#260: negative return from wirelog_io_ctx_intern_string raises WirelogInternError."""
+    monkeypatch.setattr(io_adapter_mod.LIB, "wirelog_io_ctx_intern_string", lambda _ctx, _b: -1)
+    ctx = IOContext(io_adapter_mod.IOCtxHandle(1))
+    with pytest.raises(WirelogInternError, match="rc=-1"):
+        ctx.intern_string("a")
+
+
+def test_intern_string_accepts_zero(monkeypatch):
+    """#260: 0 is the first valid symbol id under I/O ABI 3."""
+    monkeypatch.setattr(io_adapter_mod.LIB, "wirelog_io_ctx_intern_string", lambda _ctx, _b: 0)
+    ctx = IOContext(io_adapter_mod.IOCtxHandle(1))
+    assert ctx.intern_string("a") == 0
+
+
+def test_intern_string_failure_in_adapter_raises_io_error_with_cause(adapter, monkeypatch):
+    """#260: failed intern_string in read() wraps WirelogInternError in WirelogIOError."""
+    monkeypatch.setattr(io_adapter_mod.LIB, "wirelog_io_ctx_intern_string", lambda _ctx, _b: -1)
+
+    def read(ctx: IOContext) -> Any:
+        return [[ctx.intern_string("a")]]
+
+    adapter(read)
+    src = (
+        f'.decl s(a: symbol)\n.input s(io="{SCHEME}", filename="x")\n'
+        ".decl o(a: symbol)\no(X) :- s(X).\n"
+    )
+    with BatchProgram.from_string(src) as program:
+        with pytest.raises(WirelogIOError) as exc_info:
+            program.evaluate()
+        assert isinstance(exc_info.value.__cause__, WirelogInternError)
 
 
 def test_rows_have_the_physical_width_of_an_inline_compound(adapter):

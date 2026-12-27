@@ -118,7 +118,7 @@ as can their async counterparts.
   (step/snapshot/query); the session must be closed and reopened to switch
   modes.
 - [`WirelogInternError`][pyrewire.WirelogInternError] — raised
-  when a symbol-id reverse lookup fails.
+  when interning a string or a symbol-id reverse lookup fails.
 
 ### Typed-row errors (not produced by `check()`)
 
