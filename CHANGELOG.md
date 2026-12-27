@@ -167,6 +167,13 @@ wirelog floor and a validated wirelog ref (see
   now reads `unknown error (WIRELOG_ERR_UNKNOWN)`. (#265)
 
 ### Fixed
+- `Result.relation()` and `Result.relation_iter()` now return raw CSV
+  cell strings (symbol columns are returned as intern ids, since wirelog
+  reports no column types) instead of empty tuples `()` for a rule head
+  without a `.decl` (where wirelog reports a schema with zero columns),
+  and return `[]` when the undeclared head is empty. Zero-arity
+  (nullary) relations with a tuple now return `[()]` instead of `[]`
+  for both declared and undeclared heads. (#259)
 - `Result.relation()` and `Result.relation_iter()` now align columns
   correctly after an `inline` compound column (returning each inline
   compound as a nested tuple of its slot values) and raise `ExecError`
