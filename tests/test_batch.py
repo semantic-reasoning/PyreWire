@@ -466,3 +466,63 @@ def test_read_csv_rejects_row_width_mismatch(tmp_path: Path, csv_row: str):
                 list(res._read_csv(str(bad), schema))
         finally:
             res.close()
+
+
+_UNDECLARED_HEAD_SRC = """
+.decl f(a: int64, b: float, s: symbol)
+f(1, 2.5, "zz").
+u(S, A, B) :- f(A, B, S).
+.decl w(x: float)
+w(X + 1.0) :- f(_, X, _).
+v(X) :- w(X).
+empty_u(X) :- f(X, _, _), X < 0.
+"""
+
+
+def test_relation_returns_raw_cells_for_undeclared_rule_head():
+    """#259: a rule head without .decl has a 0-column schema and returns raw CSV cells."""
+    with BatchProgram.from_string(_UNDECLARED_HEAD_SRC) as bp:
+        res = bp.evaluate()
+        try:
+            assert res.cardinality("u") == 1
+            assert res.relation("u") == [("0", "1", "2.5")]
+            assert res.relation("u", decode_symbols=False) == [("0", "1", "2.5")]
+            assert list(res.relation_iter("u")) == [("0", "1", "2.5")]
+            assert list(res.relation_iter("u", decode_symbols=False)) == [("0", "1", "2.5")]
+            assert res.cardinality("v") == 1
+            assert res.relation("v") == [("3.5",)]
+            assert list(res.relation_iter("v")) == [("3.5",)]
+            assert res.cardinality("empty_u") == 0
+            assert res.relation("empty_u") == []
+            assert list(res.relation_iter("empty_u")) == []
+        finally:
+            res.close()
+
+
+_NULLARY_HEAD_SRC = """
+.decl f(a: int64)
+f(1).
+.decl p()
+p() :- f(_).
+q() :- f(_).
+.decl empty_p()
+empty_p() :- f(X), X < 0.
+empty_q() :- f(X), X < 0.
+"""
+
+
+def test_relation_returns_nullary_tuple_for_zero_arity_heads():
+    """#259: 0-arity relations with a tuple return [()] (declared and undeclared)."""
+    with BatchProgram.from_string(_NULLARY_HEAD_SRC) as bp:
+        res = bp.evaluate()
+        try:
+            for name in ("p", "q"):
+                assert res.cardinality(name) == 1
+                assert res.relation(name) == [()]
+                assert list(res.relation_iter(name)) == [()]
+            for name in ("empty_p", "empty_q"):
+                assert res.cardinality(name) == 0
+                assert res.relation(name) == []
+                assert list(res.relation_iter(name)) == []
+        finally:
+            res.close()

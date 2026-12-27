@@ -363,7 +363,10 @@ class Result(contextlib.AbstractContextManager["Result"]):
         An `inline` compound column is returned as a nested `tuple` of
         its slot values (integers as `int`, decimals as `float`; symbol
         slots remain their integer ids because wirelog's schema does not
-        expose per-slot types).
+        expose per-slot types). For a rule head without a `.decl`,
+        wirelog reports a schema with no columns, so every row is
+        returned as a `tuple` of the raw CSV cells as `str` without type
+        conversion or symbol decoding.
 
         The conversion also works after the `Program` or `BatchProgram`
         that produced this result is closed, for example by leaving its
@@ -373,7 +376,10 @@ class Result(contextlib.AbstractContextManager["Result"]):
         Args:
             name: Name of a derived (IDB) relation.
             decode_symbols: When True (the default), decode `STRING`
-                columns from intern ids back into symbol text.
+                columns from intern ids back into symbol text. Has no
+                effect on undeclared rule heads, whose symbol columns
+                are returned as intern ids because wirelog reports no
+                column types.
 
         Returns:
             One tuple per row, or an empty list for a derived relation
@@ -444,10 +450,10 @@ class Result(contextlib.AbstractContextManager["Result"]):
         )
         with open(path, newline="", encoding="utf-8") as fh:
             for raw in csv.reader(fh):
-                if not raw:
-                    continue
-                if schema is None:
+                if schema is None or not schema.columns:
                     yield tuple(raw)
+                    continue
+                if not raw:
                     continue
                 if len(raw) != expected_width:
                     raise ExecError(
