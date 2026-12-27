@@ -27,11 +27,15 @@ that have no C counterpart and are never produced by `check()`.
 | `WIRELOG_ERR_COMPOUND_BUSY` | 7 | compound arena busy | [`CompoundBusyError`][pyrewire.CompoundBusyError] |
 | `WIRELOG_ERR_MEMORY_BUDGET` | 8 | memory budget exhausted | [`MemoryBudgetError`][pyrewire.MemoryBudgetError] (a `WirelogMemoryError`) |
 | `WIRELOG_ERR_ITERATION_LIMIT` | 9 | iteration limit reached | [`IterationLimitError`][pyrewire.IterationLimitError] |
-| `WIRELOG_ERR_UNKNOWN` and any other code | 255 or other | unknown error, or wirelog's own text for a newer code | [`WirelogError`][pyrewire.WirelogError] (base) |
+| `WIRELOG_ERR_UNKNOWN` and any other code | 255 or other | unknown error, or wirelog's own text for a newer code, followed by wirelog's name for the code in parentheses when it has one | [`WirelogError`][pyrewire.WirelogError] (base), with `code` set to the raw value |
 
 Codes with no specific class (including `WIRELOG_ERR_UNKNOWN`/255) raise the
 base [`WirelogError`][pyrewire.WirelogError] via `check()`'s
-fallback.
+fallback. That exception's `code` is the raw `wirelog_error_t` value, so a
+code added by a newer wirelog stays visible, for example as `code == 10`. When
+`wirelog_error_name` names the code, the message ends with that name, for
+example `unknown error (WIRELOG_ERR_UNKNOWN)` for 255. wirelog 0.74.0 names
+only the codes in the table, so a code it does not define gets no name.
 
 An exception raised through this mapping takes its message from wirelog's own
 `wirelog_error_string` when the loaded library exports it, and from a built-in

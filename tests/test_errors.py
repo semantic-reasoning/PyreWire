@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import ctypes
+import ctypes.util
 import inspect
 import pickle
 
@@ -101,6 +102,7 @@ def test_check_unknown_code_falls_back_to_base():
         check(99)
     # 99 is not in _CODE_TO_CLS but also not OK, so the base class fires.
     assert type(exc.value) is WirelogError
+    assert exc.value.code == 99
 
 
 def test_error_string_returns_str_for_each_known_code():
@@ -148,6 +150,93 @@ def test_wirelog_has_no_error_code_past_the_mirrored_ones():
     `ErrorCode` and `_FALLBACK_TEXT`, and map it in `check()`.
     """
     assert _wirelog_error_name(int(ErrorCode.ITERATION_LIMIT) + 1) is None
+
+
+# --- unmapped codes keep the raw value and wirelog's name (#265) ------------
+
+_FUTURE_CODE = int(ErrorCode.ITERATION_LIMIT) + 1
+
+
+def _raise_check(code: int) -> WirelogError:
+    with pytest.raises(WirelogError) as info:
+        check(code)
+    return info.value
+
+
+def test_unmapped_code_keeps_raw_value_and_appends_the_name(monkeypatch):
+    monkeypatch.setattr(_errors_module, "_ERROR_NAME_FN", lambda code: b"WIRELOG_ERR_FUTURE")
+    exc = _raise_check(_FUTURE_CODE)
+    assert type(exc) is WirelogError
+    assert exc.code == _FUTURE_CODE
+    assert str(exc) == f"{error_string(_FUTURE_CODE)} (WIRELOG_ERR_FUTURE)"
+
+
+def test_unmapped_code_unnamed_by_the_real_library_keeps_the_text():
+    exc = _raise_check(_FUTURE_CODE)
+    assert type(exc) is WirelogError
+    assert exc.code == _FUTURE_CODE
+    assert str(exc) == error_string(_FUTURE_CODE)
+
+
+def _name_fn_raises(code: int) -> bytes | None:
+    raise ctypes.ArgumentError("boom")
+
+
+@pytest.mark.parametrize(
+    "fn",
+    [None, lambda code: None, lambda code: b"", _name_fn_raises],
+    ids=["missing", "null", "empty", "raises"],
+)
+def test_unmapped_code_without_a_name_keeps_the_text(monkeypatch, fn):
+    monkeypatch.setattr(_errors_module, "_ERROR_NAME_FN", fn)
+    exc = _raise_check(_FUTURE_CODE)
+    assert type(exc) is WirelogError
+    assert exc.code == _FUTURE_CODE
+    assert str(exc) == error_string(_FUTURE_CODE)
+
+
+def test_unknown_code_keeps_255_and_gains_its_name():
+    exc = _raise_check(int(ErrorCode.UNKNOWN))
+    assert type(exc) is WirelogError
+    assert exc.code == int(ErrorCode.UNKNOWN)
+    assert str(exc) == f"{error_string(int(ErrorCode.UNKNOWN))} (WIRELOG_ERR_UNKNOWN)"
+
+
+def test_code_outside_c_int_range_gets_no_name():
+    """A value that would wrap in a C ``int`` is not looked up by name."""
+    code = 2**32 + int(ErrorCode.EXEC)
+    exc = _raise_check(code)
+    assert exc.code == code
+    assert "WIRELOG_ERR_EXEC" not in str(exc)
+
+
+def test_mapped_code_sets_no_instance_code():
+    exc = _raise_check(int(ErrorCode.EXEC))
+    assert type(exc) is ExecError
+    assert "code" not in vars(exc)
+
+
+@pytest.mark.parametrize("code", [_FUTURE_CODE, int(ErrorCode.UNKNOWN)])
+def test_unmapped_code_survives_pickle_and_copy(code):
+    exc = _raise_check(code)
+    for label, new in _round_trips(exc):
+        _assert_same_error(new, exc)
+        assert new.code == code, label
+
+
+@pytest.mark.parametrize("code", [int(ErrorCode.EXEC), _FUTURE_CODE, int(ErrorCode.UNKNOWN)])
+def test_error_name_loader_matches_wirelog(code):
+    fn = _errors_module._load_error_name_fn()
+    assert fn is not None
+    assert fn(code) == _wirelog_error_name(code)
+
+
+def test_error_name_loader_returns_none_without_the_symbol(monkeypatch):
+    libm = ctypes.util.find_library("m") or ctypes.util.find_library("msvcrt")
+    if libm is None:
+        pytest.skip("no C library without wirelog symbols to load")
+    monkeypatch.setattr(_errors_module, "LIB", ctypes.CDLL(libm))
+    assert _errors_module._load_error_name_fn() is None
 
 
 def test_error_string_unknown_code_does_not_raise():
