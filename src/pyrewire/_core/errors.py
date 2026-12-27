@@ -33,6 +33,7 @@ net.
 from __future__ import annotations
 
 import ctypes
+from collections.abc import Callable
 from typing import Any, TypeVar
 
 from .._ffi import LIB
@@ -61,6 +62,11 @@ class WirelogError(Exception):
     (``status``, ``relation``, ``typed_code``, ... and ``__notes__``)
     are kept. As with any pickled exception, ``__traceback__``,
     ``__cause__`` and ``__context__`` are not.
+
+    ``code`` is the subclass's ``wirelog_error_t`` value. An error that
+    ``check()`` raises for a value PyreWire does not map is a base
+    ``WirelogError`` whose ``code`` is that raw value; any other base
+    instance keeps ``ErrorCode.UNKNOWN`` (255).
     """
 
     code: int = int(ErrorCode.UNKNOWN)
@@ -537,13 +543,72 @@ def error_string(rc: int) -> str:
     return _FALLBACK_TEXT.get(code, f"wirelog_error_t={code}")
 
 
+_C_INT_MIN = -(2**31)
+_C_INT_MAX = 2**31 - 1
+
+
+def _load_error_name_fn() -> Callable[[int], bytes | None] | None:
+    """Resolve `wirelog_error_name` once if available; None otherwise.
+
+    Uses a private prototype so the shared `LIB` handle keeps its default
+    attributes.
+    """
+    proto = ctypes.CFUNCTYPE(ctypes.c_char_p, ctypes.c_int)
+    try:
+        return proto(("wirelog_error_name", LIB))
+    except AttributeError:
+        return None
+
+
+_ERROR_NAME_FN: Callable[[int], bytes | None] | None = _load_error_name_fn()
+
+
+def _error_name(code: int) -> str | None:
+    """Return wirelog's enumerator name for `code`, or None. Never raises.
+
+    None when the symbol is missing, when the library does not define
+    `code`, or when `code` does not fit a C ``int`` (it would wrap to a
+    different code).
+    """
+    fn = _ERROR_NAME_FN
+    if fn is None or not _C_INT_MIN <= code <= _C_INT_MAX:
+        return None
+    try:
+        raw = fn(code)
+    except Exception:
+        return None
+    if not raw:
+        return None
+    return raw.decode("utf-8", errors="replace")
+
+
 def check(rc: int) -> None:
-    """Raise the matching `WirelogError` subclass if `rc != WIRELOG_OK`."""
+    """Raise the matching `WirelogError` subclass if `rc != WIRELOG_OK`.
+
+    A value with no subclass raises the base `WirelogError` with ``code``
+    set to the raw value. Its message is `error_string(rc)`, followed by
+    wirelog's enumerator name in parentheses when `wirelog_error_name`
+    returns one.
+
+    Args:
+        rc: The ``wirelog_error_t`` value a wirelog call returned.
+
+    Raises:
+        WirelogError: The subclass mapped to `rc`, or the base class.
+    """
     code = int(rc)
     if code == int(ErrorCode.OK):
         return
-    cls = _CODE_TO_CLS.get(code, WirelogError)
-    raise cls(error_string(code))
+    cls = _CODE_TO_CLS.get(code)
+    if cls is not None:
+        raise cls(error_string(code))
+    message = error_string(code)
+    name = _error_name(code)
+    if name is not None:
+        message = f"{message} ({name})"
+    exc = WirelogError(message)
+    exc.code = code
+    raise exc
 
 
 __all__ = [

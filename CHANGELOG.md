@@ -160,6 +160,11 @@ wirelog floor and a validated wirelog ref (see
   `insert_batch`, `remove_batch` and `preview_inline_facts` raise
   `ExecError`. Before, the insert and remove calls accepted the rows, and
   `preview_inline_facts` returned `[]`. (#237)
+- A `WirelogError` that `check()` raises for a `wirelog_error_t` value
+  PyreWire does not map now has `code` set to the raw value instead of
+  `ErrorCode.UNKNOWN` (255). Its message ends with wirelog's name for the
+  code in parentheses when `wirelog_error_name` returns one, so code 255
+  now reads `unknown error (WIRELOG_ERR_UNKNOWN)`. (#265)
 
 ### Fixed
 - `Result.relation()` and `relation_iter()` return no rows, and
