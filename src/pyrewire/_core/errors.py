@@ -526,17 +526,21 @@ def _load_error_string_fn() -> ctypes._FuncPointer | None:
     return fn
 
 
+_C_INT_MIN = -(2**31)
+_C_INT_MAX = 2**31 - 1
+
 _ERROR_STRING_FN = _load_error_string_fn()
 
 
 def error_string(rc: int) -> str:
     """Return a human-readable description for `rc`.
 
-    Prefers `LIB.wirelog_error_string(rc)` when available; otherwise
-    falls back to a fixed PyreWire-side table. Never raises.
+    Prefers `LIB.wirelog_error_string(rc)` when available and `rc` fits
+    in a signed 32-bit C `int`; otherwise falls back to a fixed
+    PyreWire-side table (avoiding ctypes `c_int` wraparound). Never raises.
     """
     code = int(rc)
-    if _ERROR_STRING_FN is not None:
+    if _ERROR_STRING_FN is not None and _C_INT_MIN <= code <= _C_INT_MAX:
         try:
             raw = _ERROR_STRING_FN(code)
         except Exception:
@@ -544,10 +548,6 @@ def error_string(rc: int) -> str:
         if raw:
             return raw.decode("utf-8", errors="replace")  # type: ignore[no-any-return]
     return _FALLBACK_TEXT.get(code, f"wirelog_error_t={code}")
-
-
-_C_INT_MIN = -(2**31)
-_C_INT_MAX = 2**31 - 1
 
 
 def _load_error_name_fn() -> Callable[[int], bytes | None] | None:

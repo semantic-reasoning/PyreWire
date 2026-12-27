@@ -105,6 +105,44 @@ def test_check_unknown_code_falls_back_to_base():
     assert exc.value.code == 99
 
 
+@pytest.mark.parametrize("code", [2**32 + 3, 2**40, -(2**31) - 1])
+def test_error_string_out_of_c_int_range_skips_wirelog_and_does_not_wrap(monkeypatch, code):
+    """#269: values outside signed 32-bit C int skip wirelog_error_string."""
+    called: list[int] = []
+
+    def fake_fn(c: int) -> bytes:
+        called.append(c)
+        return b"wrapped"
+
+    monkeypatch.setattr(_errors_module, "_ERROR_STRING_FN", fake_fn)
+    assert error_string(code) == f"wirelog_error_t={code}"
+    assert called == []
+
+
+def test_check_out_of_c_int_range_preserves_code_and_message():
+    """#269: check(2**32 + 3) raises base WirelogError with raw code and message."""
+    code = 2**32 + 3
+    with pytest.raises(WirelogError) as exc:
+        check(code)
+    assert type(exc.value) is WirelogError
+    assert str(exc.value) == f"wirelog_error_t={code}"
+    assert exc.value.code == code
+
+
+@pytest.mark.parametrize("code", [-(2**31), 2**31 - 1])
+def test_error_string_at_c_int_boundaries_uses_wirelog_fn(monkeypatch, code):
+    """#269: signed 32-bit C int boundaries still pass through _ERROR_STRING_FN."""
+    called: list[int] = []
+
+    def fake_fn(c: int) -> bytes:
+        called.append(c)
+        return b"boundary"
+
+    monkeypatch.setattr(_errors_module, "_ERROR_STRING_FN", fake_fn)
+    assert error_string(code) == "boundary"
+    assert called == [code]
+
+
 def test_error_string_returns_str_for_each_known_code():
     for code in _FALLBACK_TEXT:
         s = error_string(code)
