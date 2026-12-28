@@ -75,3 +75,11 @@ def test_doc_code_block_runs(page: Path, idx: int, code: str) -> None:
     """Each documented Python block runs cleanly against the package."""
     namespace: dict[str, object] = {"__name__": "__main__"}
     exec(compile(code, str(page), "exec"), namespace)
+
+
+def test_quickstart_numpy_section_names_the_numpy_extra() -> None:
+    """The NumPy block needs `numpy`, which the base install leaves out."""
+    text = (_REPO_ROOT / "docs" / "quickstart.md").read_text(encoding="utf-8")
+    section = text.split("## Advanced session: NumPy zero-copy insert", 1)[1]
+    section = section.split("\n## ", 1)[0]
+    assert 'pip install "pyrewire[numpy]"' in section
