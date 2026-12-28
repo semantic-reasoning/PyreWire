@@ -132,6 +132,44 @@ def test_arithmetic_operations_example_matches_wirelog_golden_output() -> None:
 
 
 @pytest.mark.parametrize(
+    "module_name,src_attr,relations",
+    [
+        (
+            "05_crc32_checksum",
+            "SRC",
+            ("frame_crc", "valid_frame", "corrupt_frame"),
+        ),
+        ("14_arithmetic_operations", "ARITHMETIC_SRC", ("result",)),
+    ],
+)
+def test_symbol_examples_return_relation_rows_unchanged(
+    module_name: str, src_attr: str, relations: tuple[str, ...]
+) -> None:
+    """Examples 05 and 14 return `Result.relation()` rows as they come.
+
+    `Result.relation()` decodes `symbol` columns to text by default, so
+    neither example needs a host-side table that re-derives a label from
+    a numeric column of the same row.
+    """
+    from pyrewire import BatchProgram
+
+    mod = _import_example(module_name)
+    with BatchProgram.from_string(getattr(mod, src_attr)) as bp:
+        bp.optimize()
+        res = bp.evaluate()
+        try:
+            expected = {name: sorted(res.relation(name)) for name in relations}
+        finally:
+            res.close()
+
+    out = mod.run()
+    for name in relations:
+        assert sorted(out[name]) == expected[name]
+    leftovers = {"_FRAME_BY_STORED", "_LABEL_BY_ADDED"} & set(vars(mod))
+    assert not leftovers, f"{module_name} still decodes symbols itself: {leftovers}"
+
+
+@pytest.mark.parametrize(
     "module_name,expected_key,min_rows",
     [
         ("08_delta_queries", "step_deltas", 5),

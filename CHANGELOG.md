@@ -8,6 +8,13 @@ wirelog floor and a validated wirelog ref (see
 
 ## [Unreleased]
 
+### Changed
+- `examples/05_crc32_checksum.py` and `examples/14_arithmetic_operations.py`
+  return `Result.relation()` rows unchanged. Each used to rebuild its
+  `symbol` columns from a table keyed on a numeric column of the same row,
+  a workaround for intern ids that has been unnecessary since 1.2.0
+  decodes symbols by default (#257). The output is the same.
+
 ## [1.2.0] - 2026-12-27
 
 ### Added

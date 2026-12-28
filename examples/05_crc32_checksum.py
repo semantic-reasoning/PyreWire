@@ -10,16 +10,6 @@ from __future__ import annotations
 
 from pyrewire import BatchProgram
 
-FRAME_ROWS = [
-    ("F001", "DEADBEEF0102030405060708", 3838819244),
-    ("F002", "CAFEBABE0A0B0C0D0E0F1011", 250819451),
-    ("F003", "AABBCCDD1213141516171819", 1661565857),
-    ("F004", "001122334455667788990011", 9999999999),
-    ("F005", "FFEEDDCCBBAA998877665544", 2259087609),
-    ("F006", "0102030405060708090A0B0C", 1234567890),
-]
-_FRAME_BY_STORED = {stored: (frame_id, payload) for frame_id, payload, stored in FRAME_ROWS}
-
 SRC = """
 .decl frame(frame_id: symbol, payload: symbol, stored_crc32: int64)
 frame("F001", "DEADBEEF0102030405060708", 3838819244).
@@ -44,28 +34,7 @@ corrupt_frame(Id, Stored, Computed) :-
 """
 
 
-def _decode_frame_crc(rows: list[tuple]) -> list[tuple[str, str, int, int]]:
-    decoded = []
-    for _raw_id, _raw_payload, stored, computed in rows:
-        frame_id, payload = _FRAME_BY_STORED[stored]
-        decoded.append((frame_id, payload, stored, computed))
-    return decoded
-
-
-def _decode_valid_frame(rows: list[tuple]) -> list[tuple[str, str, int]]:
-    decoded = []
-    for _raw_id, _raw_payload, stored in rows:
-        frame_id, payload = _FRAME_BY_STORED[stored]
-        decoded.append((frame_id, payload, stored))
-    return decoded
-
-
-def _decode_corrupt_frame(rows: list[tuple]) -> list[tuple[str, int, int]]:
-    decoded = []
-    for _raw_id, stored, computed in rows:
-        frame_id, _payload = _FRAME_BY_STORED[stored]
-        decoded.append((frame_id, stored, computed))
-    return decoded
+RELATIONS = ("frame_crc", "valid_frame", "corrupt_frame")
 
 
 def run() -> dict[str, list[tuple]]:
@@ -74,11 +43,7 @@ def run() -> dict[str, list[tuple]]:
         bp.optimize()
         res = bp.evaluate()
         try:
-            return {
-                "frame_crc": _decode_frame_crc(res.relation("frame_crc")),
-                "valid_frame": _decode_valid_frame(res.relation("valid_frame")),
-                "corrupt_frame": _decode_corrupt_frame(res.relation("corrupt_frame")),
-            }
+            return {name: res.relation(name) for name in RELATIONS}
         finally:
             res.close()
 
