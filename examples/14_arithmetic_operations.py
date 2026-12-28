@@ -81,12 +81,6 @@ AGGREGATE_RELATIONS = (
     "zero_observed",
 )
 
-# `symbol` columns come back as interned ids, not the source spelling, so
-# the example resolves the label itself. `added` (`A + B`) is unique per
-# row, which makes it a stable key. Example 05 decodes symbols the same
-# way.
-_LABEL_BY_ADDED = {-12: "negative", 22: "positive", 11: "precedence"}
-
 MINIMUM_WIRELOG = (0, 60, 0)
 
 
@@ -101,7 +95,7 @@ def _run_arithmetic() -> list[tuple]:
         bp.optimize()
         res = bp.evaluate()
         try:
-            return sorted((_LABEL_BY_ADDED[row[1]], *row[1:]) for row in res.relation("result"))
+            return sorted(res.relation("result"))
         finally:
             res.close()
 
