@@ -57,6 +57,13 @@ with BatchProgram.from_string(src) as bp:
 
 ## Advanced session: NumPy zero-copy insert
 
+This block needs NumPy, which the base install leaves out. Install the
+`numpy` extra first:
+
+```bash
+pip install "pyrewire[numpy]"
+```
+
 ```python
 import numpy as np
 from pyrewire import Program, Session, BackendKind

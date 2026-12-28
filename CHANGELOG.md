@@ -15,6 +15,11 @@ wirelog floor and a validated wirelog ref (see
   a workaround for intern ids that has been unnecessary since 1.2.0
   decodes symbols by default (#257). The output is the same.
 
+### Fixed
+- `docs/quickstart.md` now says that the NumPy zero-copy example needs
+  `pip install "pyrewire[numpy]"`; on a base install its first line raised
+  `ModuleNotFoundError`.
+
 ## [1.2.0] - 2026-12-27
 
 ### Added
