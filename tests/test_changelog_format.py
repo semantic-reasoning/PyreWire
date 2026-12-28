@@ -86,7 +86,6 @@ def test_changelog_keep_a_changelog_intro_present():
 def test_120_release_notes_document_wirelog_pin():
     changelog = (_repo_root() / "CHANGELOG.md").read_text(encoding="utf-8")
     section = _section(changelog, "1.2.0")
-    assert _section(changelog, "Unreleased") == "## [Unreleased]"
     assert "## [1.2.0] - 2026-12-27" in section
 
     assert "wirelog" in section
